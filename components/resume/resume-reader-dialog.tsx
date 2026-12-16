@@ -12,14 +12,14 @@ type Props = {
 
 export function ResumeReaderToast({ entry, onDismiss, onContinue }: Props) {
   const position = entry.headingText
-    ? `Đọc tiếp từ “${entry.headingText}”`
-    : `Đọc tiếp từ ${Math.round(entry.scrollPct * 100)}%`;
+    ? `Continue from “${entry.headingText}”`
+    : `Continue from ${Math.round(entry.scrollPct * 100)}%`;
 
   return (
     <ResumeToast
       icon={BookOpenIcon}
       accent="reader"
-      label="Đang đọc"
+      label="Reading"
       title={entry.title}
       cta={position}
       onDismiss={onDismiss}
