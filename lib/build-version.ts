@@ -14,3 +14,22 @@ export function isNewerBuild(served: unknown, current = CURRENT_BUILD_ID): boole
   if (served === "unknown" || current === "unknown") return false;
   return served !== current;
 }
+
+/**
+ * The id `next.config.ts` gives a build: the commit SHA on Vercel, else the
+ * deployment's own id, else a timestamp, so local builds do not all look alike.
+ *
+ * `||`, not `??`: Vercel can set the SHA to an empty string. An empty build id
+ * makes the router read every response as coming from another deploy, so it
+ * drops the prefetched page and reloads the whole document on each link.
+ */
+export function resolveBuildId(
+  env: Record<string, string | undefined>,
+  now = Date.now(),
+): string {
+  return (
+    env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+    env.VERCEL_DEPLOYMENT_ID ||
+    `dev-${now.toString(36)}`
+  );
+}
