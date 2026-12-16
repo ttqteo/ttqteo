@@ -4,9 +4,13 @@
 //   node scripts/e2e/run.mjs [--only <prefix>] [--skip-build]
 //
 // Starts a fake Supabase on localhost, builds the site against it with
-// `next build`, starts `next start`, opens a real browser and runs every file in
+// `next build` (in a worktree whose `node_modules` is a link out of the project it
+// first replaces the link with an install of its own, see `ensureLocalModules`),
+// starts `next start`, opens a real browser and runs every file in
 // scripts/e2e/steps in name order. A step file exports `steps`, an array of
-// `{ name, run(ctx) }`; see `makeContext` below for what `ctx` holds. Nothing
+// `{ name, run(ctx), timeoutMs?, freshSite? }`; see `makeContext` below for what
+// `ctx` holds. `freshSite: true` restarts `next start` before the step runs (what
+// it is for is explained where the runner does it). Nothing
 // here talks to the real Supabase project: the fake's address is put in the
 // child's environment, which wins over `.env`.
 //
@@ -20,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { ADMIN_EMAIL, startFakeSupabase } from "./fake-supabase.mjs";
+import { outsideModulesLink } from "./modules-link.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -28,6 +33,7 @@ const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
 const buildStateFile = path.join(root, ".next", "e2e-build.json");
 
 const BUILD_TIMEOUT_MS = 15 * 60_000;
+const INSTALL_TIMEOUT_MS = 15 * 60_000;
 const SITE_START_TIMEOUT_MS = 90_000;
 const STEP_TIMEOUT_MS = 120_000;
 
@@ -146,6 +152,69 @@ async function launchBrowser() {
     }
   }
   throw new RunnerError(`no browser could start. ${reasons.join(" | ")}`, 3);
+}
+
+// ----------------------------------------------------------- the dependencies
+
+const INSTALL_COMMAND = "CI=1 pnpm install --frozen-lockfile --prefer-offline";
+
+/**
+ * Turbopack cannot build from a project whose `node_modules` is a link that leaves
+ * it (an engine worktree gets a junction into the main checkout, on another
+ * drive). Replace such a link with an install of the project's own. Only the
+ * link is removed, never what it points to. A real `node_modules`, the one in the
+ * main checkout, is left alone and nothing is installed.
+ */
+async function ensureLocalModules(outDir) {
+  const target = outsideModulesLink(root);
+  if (!target) return;
+  say(`node_modules links to ${target}, outside the project, which Turbopack cannot build from; installing a local copy`);
+  // unlinkSync removes a link or a junction itself; it does not reach into the target.
+  fs.unlinkSync(path.join(root, "node_modules"));
+
+  const logFile = path.join(outDir, "install.log");
+  say(`pnpm install --frozen-lockfile --prefer-offline (log: ${logFile})`);
+  const started = Date.now();
+  const env = { ...process.env, CI: "1" };
+  // NODE_ENV=production would make pnpm leave out the dev dependencies the build needs.
+  delete env.NODE_ENV;
+  const log = fs.openSync(logFile, "a");
+  const child = spawn("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], {
+    cwd: root,
+    env,
+    stdio: ["ignore", log, log],
+    windowsHide: true,
+    // pnpm is a .cmd shim on Windows, which only a shell can start.
+    shell: process.platform === "win32",
+    detached: process.platform !== "win32",
+  });
+  fs.closeSync(log);
+  children.add(child);
+  child.once("exit", () => children.delete(child));
+  const result = await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      killTreeNow(child);
+      resolve("timeout");
+    }, INSTALL_TIMEOUT_MS);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      fs.appendFileSync(logFile, `\ncould not start pnpm: ${error.message}\n`);
+      resolve("error");
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
+  if (result !== 0) {
+    console.error(tail(logFile));
+    const why = result === "timeout" ? "timed out" : result === "error" ? "could not start" : `exit ${result}`;
+    throw new RunnerError(
+      `pnpm install failed (${why}), see ${logFile}. node_modules no longer links to ${target}: run ` +
+        `\`${INSTALL_COMMAND}\` in ${root} before trying again`,
+    );
+  }
+  say(`install ok in ${Math.round((Date.now() - started) / 1000)}s`);
 }
 
 // ----------------------------------------------------------------- the build
@@ -471,11 +540,13 @@ async function run(args) {
     say(`fake Supabase on ${fake.url}`);
 
     if (!args.skipBuild) {
+      await ensureLocalModules(outDir);
       await build(fake, outDir);
       checkBuildOutput(fake);
     }
 
-    const site = await startSite(fake, outDir);
+    let site = await startSite(fake, outDir);
+    // The closer reads `site` when it runs, so it stops the site that is up then.
     closers.push(() => stopChild(site.child));
     say(`site on ${site.baseUrl}`);
 
@@ -483,7 +554,20 @@ async function run(args) {
     const env = { browser, fake, baseUrl: site.baseUrl, site, outDir, shots, unhandled };
     let passed = 0;
     let failed = 0;
+    let used = false; // an earlier step may have written, which `freshSite` guards against
     for (const step of stepList) {
+      if (step.freshSite && used) {
+        // `next start` cannot rebuild a page with `dynamicParams = false` (the
+        // series hub) once a write has called revalidatePath: it answers 404
+        // and keeps the 404. Vercel serves it from its own cache, so only this
+        // runner sees it. A new server reads the build's pages again.
+        await stopChild(site.child);
+        site = await startSite(fake, outDir);
+        env.site = site;
+        env.baseUrl = site.baseUrl;
+        say(`site restarted for "${step.name}" on ${site.baseUrl}`);
+      }
+      used = true;
       const result = await runStep(step, env);
       if (result.failure) {
         failed += 1;

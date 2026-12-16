@@ -244,9 +244,13 @@ export function ReaderSidebar({
 }
 
 export function ReaderControlsAnchor({ hasToc }: { hasToc: boolean }) {
+  // The controls sit over the empty top of the sidebar (its `h-11` spacer, and
+  // over the contents links when a short post lets the sticky bar drift down).
+  // The sidebar comes later in the DOM and is positioned too, so without `z-10`
+  // it paints over this anchor and takes the clicks meant for the buttons.
   return (
     <div
-      className="hidden lg:flex absolute top-0 right-0 h-full pointer-events-none"
+      className="hidden lg:flex absolute top-0 right-0 z-10 h-full pointer-events-none"
       aria-hidden={false}
     >
       <div className="sticky top-16 h-fit pt-1.5 pointer-events-auto">

@@ -61,6 +61,8 @@ export const steps = [
 
   {
     name: "series-hub",
+    // The hub has `dynamicParams = false`; after an earlier step's write `next start` 404s it (see run.mjs).
+    freshSite: true,
     async run(ctx) {
       const { page, baseUrl } = ctx;
 
@@ -134,6 +136,7 @@ export const steps = [
 
   {
     name: "series-hub-empty",
+    freshSite: true,
     async run(ctx) {
       const { page, baseUrl } = ctx;
 
