@@ -1,6 +1,8 @@
-import { IndexEntry } from "@/components/portfolio/IndexTable";
-import { toIndexEntry } from "@/lib/index-entries";
-import { getPublishedPosts } from "@/lib/posts";
+import { PageFrame, PageTitle } from "@/components/page-frame";
+import { countPosts, pickFeatured, toPostRow } from "@/lib/index-entries";
+import { getBlogReadMinutes } from "@/lib/markdown";
+import { getPublishedPosts, getPublishedSupabasePostBySlug, type UnifiedPost } from "@/lib/posts";
+import { readMinutes } from "@/lib/read-time";
 import { Metadata } from "next";
 import { BlogIndex } from "./components/blog-index";
 
@@ -10,26 +12,38 @@ export const metadata: Metadata = {
 
 export const revalidate = 300;
 
-export default async function BlogIndexPage() {
-  const posts = await getPublishedPosts();
-  const filtered = posts.filter((p) => p.type === "article");
+/**
+ * Minutes to read one post: the MDX file when the post comes from one, else
+ * the HTML in the database. Only the featured post needs it, so the list does
+ * not read a body per row.
+ */
+async function minutesToRead(post: UnifiedPost): Promise<number | undefined> {
+  if (post.source === "mdx") {
+    return (await getBlogReadMinutes(post.slug)) ?? undefined;
+  }
+  const full = await getPublishedSupabasePostBySlug(post.slug);
+  return full ? readMinutes(full.content) : undefined;
+}
 
-  const now = Date.now();
-  const entries: IndexEntry[] = filtered.map((p) => toIndexEntry(p, now));
+export default async function BlogIndexPage() {
+  const posts = (await getPublishedPosts()).filter((p) => p.type === "article");
+  const rows = posts.map(toPostRow);
+
+  // The client list features the same post, by the same rule; this only adds
+  // its read time. The row and the post sit at the same index.
+  const { featured } = pickFeatured(rows, null);
+  if (featured) {
+    featured.readMinutes = await minutesToRead(posts[rows.indexOf(featured)]);
+  }
 
   return (
-    <div className="w-full mx-auto sm:min-h-[78vh] min-h-[76vh] flex gap-10 max-w-[1280px] px-4 py-12">
-      <article className="flex-1 min-w-0 max-w-[920px] mx-auto lg:mx-0">
-        <header className="mb-8">
-          <h1 className="text-4xl">Blog</h1>
-          <p className="mt-2 text-muted-foreground">
-            Ghi chép về lập trình, AI và chuyện đi học lại.
-          </p>
-        </header>
-        <BlogIndex entries={entries} />
-      </article>
-
-      <div className="hidden lg:block shrink-0 w-[220px]" aria-hidden />
-    </div>
+    <PageFrame>
+      <PageTitle
+        title="Blog"
+        count={countPosts(rows.length)}
+        subtitle="Ghi chép về lập trình, AI và chuyện đi học lại."
+      />
+      <BlogIndex rows={rows} />
+    </PageFrame>
   );
 }
