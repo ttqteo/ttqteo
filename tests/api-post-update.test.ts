@@ -66,7 +66,7 @@ const post = (body: unknown) =>
     new NextRequest("http://localhost/api/posts", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 
@@ -581,6 +581,28 @@ describe("POST /api/posts: one insert, and never a success for a post that was n
     expect((await post({ slug: "new" })).status).toBe(400);
     expect((await post({ title: "New" })).status).toBe(400);
     expect(db.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["is not JSON", "{not json"],
+    ["is empty", ""],
+    ["is a JSON array", '[{"title":"New","slug":"new"}]'],
+    ["is a JSON string", '"New"'],
+    ["is a JSON number", "7"],
+    ["is null", "null"],
+  ])("a body that %s is 400 with an error, as PUT answers, and makes no query", async (_name, raw) => {
+    const res = await post(raw);
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toEqual(expect.any(String));
+    expect(db.calls).toHaveLength(0);
+    expect(db.rows).toHaveLength(1);
+    expect(refreshed()).toHaveLength(0);
+    // The same words as PUT, for the same cause.
+    const sameAsPut = await put(raw);
+    expect(sameAsPut.status).toBe(400);
+    expect(await sameAsPut.json()).toEqual(body);
   });
 
   it("nobody logged in is 401 and a user who is not the admin is 403, with no query", async () => {

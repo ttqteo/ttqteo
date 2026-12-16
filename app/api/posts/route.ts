@@ -61,8 +61,29 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = await request.json();
-  const { title, slug, description, content, is_published, type, tags, guide_section, guide_order } = body;
+  // The same two answers as PUT: a body that is not a JSON object is a 400 with
+  // an `error` and no query, not an exception.
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Body is not valid JSON" }, { status: 400 });
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return NextResponse.json({ error: "Body must be a JSON object" }, { status: 400 });
+  }
+  const { title, slug, description, content, is_published, type, tags, guide_section, guide_order } =
+    body as {
+      title?: string;
+      slug?: string;
+      description?: string | null;
+      content?: string | null;
+      is_published?: unknown;
+      type?: string | null;
+      tags?: unknown;
+      guide_section?: string | null;
+      guide_order?: number | null;
+    };
 
   if (!title || !slug) {
     return NextResponse.json(

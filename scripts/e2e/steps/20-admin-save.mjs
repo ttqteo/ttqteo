@@ -66,6 +66,40 @@ async function typeInEditor(page, text) {
   await page.keyboard.type(text);
 }
 
+/** The editor for a post that does not exist yet, with the page's own writes counted. */
+async function openNewEditor(ctx) {
+  await ctx.login.asAdmin();
+  await ctx.page.goto(`${ctx.baseUrl}/admin/edit/new`);
+  await ctx.page.locator(".ProseMirror").waitFor();
+  return trackSaves(ctx.page);
+}
+
+/**
+ * Fills in a new post the way an author does: the title, then the slug through
+ * the pencil of the slug field (a slug typed by hand stops the title from
+ * making one), then some text. The text is ASCII and unique to the step.
+ */
+async function fillNewPost(page, { title, slug, text }) {
+  await page.getByPlaceholder("Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Sửa đường dẫn", exact: true }).click();
+  const slugInput = page.getByRole("textbox", { name: "Đường dẫn bài viết", exact: true });
+  await slugInput.fill(slug);
+  await slugInput.press("Enter");
+  await typeInEditor(page, text);
+}
+
+const editPath = (id) => `/admin/edit/${id}`;
+const pathOf = (page) => new URL(page.url()).pathname;
+
+/** What the route answers for a slug that another post holds: the words PUT uses too. */
+const SLUG_TAKEN_MESSAGE = "Slug này đã có bài khác dùng. Hãy chọn slug khác.";
+
+const toasts = (page, type) => page.locator(`[data-sonner-toast][data-type="${type}"]`);
+
+/** The list row of a post: the grid that holds the post's own checkbox. */
+const rowOf = (page, title) =>
+  page.locator("div.grid").filter({ has: page.getByRole("checkbox", { name: `Select ${title}`, exact: true }) });
+
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const noticeOf = (page) =>
   page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Tải lại trang" }) });
@@ -403,6 +437,206 @@ export const steps = [
       unchanged("restore");
       assert.equal(fake.blog(row.id).is_published, true);
       await ctx.shot("restored-from-the-trash");
+    },
+  },
+
+  {
+    name: "editor-new-post",
+    async run(ctx) {
+      const { page, fake, users } = ctx;
+      const title = "E2E new post";
+      const slug = "2026/12/16/e2e-new-post";
+      const rowsBefore = fake.blogs().length;
+      const sent = await openNewEditor(ctx);
+
+      await fillNewPost(page, { title, slug, text: "First words of the new post." });
+      await ctx.shot("new-post-filled-in");
+      assert.equal(sent.length, 0, "a new post is not sent before a save button is pressed");
+
+      // Save Draft creates the post: one POST, one insert, and the tab moves to the post's own address.
+      await button(page, "Save Draft").click();
+      const created = await until(() => fake.blog(slug), "the new post to reach the fake");
+      await until(() => pathOf(page) === editPath(created.id), "the address of the new post");
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].method, "POST");
+      assert.equal(sent[0].path, "/api/posts");
+      assert.equal(fake.blogs().length, rowsBefore + 1, "exactly one new row");
+      assert.equal(fake.requests({ prefix: "/rest/v1/blogs", method: "POST" }).length, 1, "one insert reached the database");
+      assert.equal(created.title, title);
+      assert.equal(created.is_published, false, "Save Draft makes a draft");
+      assert.equal(created.deleted_at, null);
+      assert.equal(created.author_id, users.admin.id, "the admin is the author");
+      assert.ok(created.content.includes("First words of the new post."));
+      await until(() => button(page, "Save Draft").isEnabled(), "the save to be over");
+      await ctx.shot("new-post-saved-as-a-draft-at-its-own-address");
+
+      // The page of the new address may be a fresh one, which opens in preview or in
+      // writing; go to writing, then change a little and save again.
+      await page.locator(".ProseMirror").waitFor({ state: "attached" });
+      const write = button(page, "Viết");
+      if ((await write.getAttribute("aria-pressed")) !== "true") await write.click();
+      await typeInEditor(page, " Second words.");
+      await button(page, "Save Draft").click();
+      await until(() => fake.blog(created.id).content.includes("Second words."), "the second save");
+
+      // The second save is a PUT to that id, with the version the POST got back.
+      assert.equal(sent.length, 2);
+      assert.equal(sent[1].method, "PUT");
+      assert.equal(sent[1].path, `/api/posts/${created.id}`);
+      assert.equal(sent[1].body.expected_updated_at, created.updated_at);
+      assert.equal(sent.filter((request) => request.method === "POST").length, 1, "only one POST in all");
+      assert.equal(fake.blogs().filter((row) => row.slug === slug).length, 1, "still one row for the slug");
+      assert.equal(fake.blogs().length, rowsBefore + 1);
+      assert.equal(fake.blog(created.id).is_published, false);
+      assert.equal(await noticeOf(page).count(), 0, "no conflict notice");
+      await until(() => button(page, "Save Draft").isEnabled(), "the save to be over");
+      await ctx.shot("second-save-was-a-put-to-the-same-post");
+    },
+  },
+
+  {
+    name: "editor-new-post-slug-taken",
+    async run(ctx) {
+      const { page, fake } = ctx;
+      const owner = seedPost(fake, "slug-owner");
+      const rowsBefore = fake.blogs();
+      const title = "E2E new post with a taken slug";
+      const sent = await openNewEditor(ctx);
+
+      await fillNewPost(page, { title, slug: owner.slug, text: "Words that must not be lost." });
+      await button(page, "Save Draft").click();
+      await toasts(page, "error").filter({ hasText: SLUG_TAKEN_MESSAGE }).waitFor();
+      await ctx.shot("slug-taken-message");
+
+      // Nothing was stored, and the post that holds the slug is as it was.
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].method, "POST");
+      const inserts = fake.requests({ prefix: "/rest/v1/blogs", method: "POST" });
+      assert.equal(inserts.length, 1, "one insert was tried, and not tried again");
+      assert.equal(inserts[0].status, 409, "the database refused it");
+      assert.deepEqual(fake.blogs(), rowsBefore, "no new row, and no row changed");
+      assert.equal(await toasts(page, "success").count(), 0);
+
+      // The tab stays on the new post, with the author's text still in it.
+      await sleep(1000);
+      assert.equal(pathOf(page), "/admin/edit/new");
+      assert.equal(await page.getByPlaceholder("Title", { exact: true }).inputValue(), title);
+      await page.locator(".ProseMirror", { hasText: "Words that must not be lost." }).waitFor();
+      assert.equal(await button(page, "Save Draft").isEnabled(), true, "the save button is free again");
+      await ctx.shot("still-on-the-new-post-with-the-text");
+
+      // A failed create left the tab without an id: the next slug creates the post, once.
+      await page.getByRole("button", { name: "Sửa đường dẫn", exact: true }).click();
+      const slugInput = page.getByRole("textbox", { name: "Đường dẫn bài viết", exact: true });
+      await slugInput.fill("2026/12/16/e2e-new-post-other-slug");
+      await slugInput.press("Enter");
+      await button(page, "Save Draft").click();
+      const created = await until(() => fake.blog("2026/12/16/e2e-new-post-other-slug"), "the post with another slug");
+      await until(() => pathOf(page) === editPath(created.id), "the address of the new post");
+      assert.equal(fake.blogs().length, rowsBefore.length + 1);
+      assert.equal(sent.length, 2);
+      assert.equal(sent[1].method, "POST");
+      await ctx.shot("created-with-another-slug");
+    },
+  },
+
+  {
+    name: "list-purge",
+    async run(ctx) {
+      const { page, baseUrl, fake } = ctx;
+      const trashedAt = "2026-12-10T08:00:00Z";
+      const byRow = seedPost(fake, "purge-by-row", { deleted_at: trashedAt });
+      const byBar = seedPost(fake, "purge-by-bar", { deleted_at: trashedAt });
+      const kept = seedPost(fake, "purge-kept", { deleted_at: trashedAt });
+      const keptBefore = fake.blog(kept.id);
+      const baselineBefore = fake.blogs().filter((row) => ![byRow, byBar, kept].some((seeded) => seeded.id === row.id));
+
+      await ctx.login.asAdmin();
+      await page.goto(`${baseUrl}/admin?view=trash`);
+      await rowOf(page, byRow.title).waitFor();
+      await ctx.shot("trash-before-the-purge");
+
+      // The icon of the row asks first, in a dialog of its own.
+      await rowOf(page, byRow.title).getByRole("button", { name: "Delete Permanently", exact: true }).click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.getByText("Permanently delete?", { exact: true }).waitFor();
+      await ctx.shot("purge-asks-first");
+      assert.ok(fake.blog(byRow.id), "the row is still there while the dialog asks");
+      await dialog.getByRole("button", { name: "Delete Permanently", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await until(() => fake.blog(byRow.id) === null, "the row to be deleted for good");
+      await rowOf(page, byRow.title).waitFor({ state: "detached" });
+      await toasts(page, "success").filter({ hasText: "Post deleted permanently" }).waitFor();
+      await ctx.shot("deleted-for-good-from-the-row");
+
+      // The bar over the selection deletes without asking.
+      await page.getByRole("checkbox", { name: `Select ${byBar.title}`, exact: true }).click();
+      await button(page, "Delete permanently").click();
+      await until(() => fake.blog(byBar.id) === null, "the selected row to be deleted for good");
+      await rowOf(page, byBar.title).waitFor({ state: "detached" });
+      await toasts(page, "success").filter({ hasText: "1 bài đã xoá vĩnh viễn" }).waitFor();
+      await ctx.shot("deleted-for-good-from-the-bar");
+
+      // Each went with a delete of its own id, and nothing else was touched.
+      const deletes = fake.requests({ prefix: "/rest/v1/blogs", method: "DELETE" });
+      assert.equal(deletes.length, 2);
+      assert.ok(deletes[0].query.includes(`id=eq.${byRow.id}`));
+      assert.ok(deletes[1].query.includes(`id=eq.${byBar.id}`));
+      assert.deepEqual(fake.blog(kept.id), keptBefore, "the other trashed post is as it was");
+      assert.deepEqual(
+        fake.blogs().filter((row) => row.id !== kept.id),
+        baselineBefore,
+        "no other row changed",
+      );
+      await rowOf(page, kept.title).waitFor();
+    },
+  },
+
+  {
+    name: "list-delete-refused",
+    async run(ctx) {
+      const { page, baseUrl, fake } = ctx;
+      const toTrash = seedPost(fake, "refused-trash", { is_published: true });
+      const toPurge = seedPost(fake, "refused-purge", { is_published: true, deleted_at: "2026-12-10T08:00:00Z" });
+      const trashBefore = fake.blog(toTrash.id);
+      const purgeBefore = fake.blog(toPurge.id);
+      const deleteOf = (post) => (response) =>
+        response.request().method() === "DELETE" && new URL(response.url()).pathname === `/api/posts/${post.id}`;
+
+      // The site lets the admin in by email. The token has no admin claim, so the
+      // fake's table policy shows the admin the published posts only and hides every write.
+      await ctx.login.asAdmin({ appMetadata: {} });
+      await page.goto(`${baseUrl}/admin`);
+      await rowOf(page, toTrash.title).waitFor();
+
+      // Move to trash, from the row: the write is refused, and the list says so.
+      await rowOf(page, toTrash.title).getByRole("button", { name: "Move to Trash", exact: true }).click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.getByText("Move to trash?", { exact: true }).waitFor();
+      const trashAnswer = page.waitForResponse(deleteOf(toTrash));
+      await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click();
+      assert.equal((await trashAnswer).status(), 403, "the route refuses a write the database hid");
+      await toasts(page, "error").filter({ hasText: "Something went wrong" }).waitFor();
+      await dialog.waitFor({ state: "hidden" });
+      await ctx.shot("move-to-trash-refused");
+      assert.equal(await toasts(page, "success").count(), 0, "no success message for a write that did not happen");
+      assert.deepEqual(fake.blog(toTrash.id), trashBefore, "the post is not in the trash");
+      await rowOf(page, toTrash.title).waitFor();
+
+      // Delete for good, from the bar of the trash: refused the same way.
+      await page.goto(`${baseUrl}/admin?view=trash`);
+      await rowOf(page, toPurge.title).waitFor();
+      await page.getByRole("checkbox", { name: `Select ${toPurge.title}`, exact: true }).click();
+      const purgeAnswer = page.waitForResponse(deleteOf(toPurge));
+      await button(page, "Delete permanently").click();
+      const purge = await purgeAnswer;
+      assert.equal(purge.status(), 403);
+      assert.ok(new URL(purge.url()).searchParams.get("permanent") === "true");
+      await toasts(page, "error").filter({ hasText: "thất bại" }).waitFor();
+      await ctx.shot("delete-for-good-refused");
+      assert.equal(await toasts(page, "success").count(), 0);
+      assert.deepEqual(fake.blog(toPurge.id), purgeBefore, "the post is still there, still in the trash");
+      await rowOf(page, toPurge.title).waitFor();
     },
   },
 ];
