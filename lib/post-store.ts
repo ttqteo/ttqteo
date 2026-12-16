@@ -81,6 +81,32 @@ function changes(patch: PostPatch): Record<string, unknown> {
 }
 
 /**
+ * When a write that returned no row and no error left nothing to say why,
+ * reads the post's `updated_at` to tell the causes apart: nothing there
+ * (`not_found`), or there and unchanged, which can only be the table policy
+ * saying no (`refused`). With `expectedUpdatedAt` a row that has another
+ * `updated_at` is a `conflict`.
+ */
+async function whyNothingChanged(
+  supabase: SupabaseClient,
+  id: string,
+  expectedUpdatedAt?: string,
+): Promise<PostWrite> {
+  const { data: current, error: readError } = await supabase
+    .from("blogs")
+    .select("updated_at")
+    .eq("id", id);
+  if (readError) return failure(readError);
+
+  const row = current?.[0] as { updated_at: string } | undefined;
+  if (!row) return { status: "not_found" };
+  if (expectedUpdatedAt !== undefined && row.updated_at !== expectedUpdatedAt) {
+    return { status: "conflict", updatedAt: row.updated_at };
+  }
+  return { status: "refused" };
+}
+
+/**
  * Writes the keys in `patch` to the post, and sets `updated_at` itself.
  *
  * With `expectedUpdatedAt` the version check is a filter on the same update
@@ -108,25 +134,33 @@ export async function updatePost(
     const { data, error } = await update.select();
     if (error) return failure(error);
     if (data && data.length > 0) return { status: "ok", post: data[0] as PostRow };
-
-    const { data: current, error: readError } = await supabase
-      .from("blogs")
-      .select("updated_at")
-      .eq("id", id);
-    if (readError) return failure(readError);
-
-    const row = current?.[0] as { updated_at: string } | undefined;
-    if (!row) return { status: "not_found" };
-    if (expectedUpdatedAt !== undefined && row.updated_at !== expectedUpdatedAt) {
-      return { status: "conflict", updatedAt: row.updated_at };
-    }
-    return { status: "refused" };
+    return await whyNothingChanged(supabase, id, expectedUpdatedAt);
   } catch (error) {
     return thrown(error);
   }
 }
 
-/** What a new post is made of. There is no `is_published`: a new post is always a draft. */
+/**
+ * Removes the post for good, and returns the row that went. It is `ok` only
+ * when a row went: no row and no error is told apart as `updatePost` does,
+ * `not_found` for no post with that id in view, `refused` for a post that is
+ * there and stayed, which is the table policy saying no.
+ */
+export async function deletePost(supabase: SupabaseClient, id: string): Promise<PostWrite> {
+  try {
+    const { data, error } = await supabase.from("blogs").delete().eq("id", id).select();
+    if (error) return failure(error);
+    if (data && data.length > 0) return { status: "ok", post: data[0] as PostRow };
+    return await whyNothingChanged(supabase, id);
+  } catch (error) {
+    return thrown(error);
+  }
+}
+
+/**
+ * What a new post is made of. There is no `is_published`: it is not a field of
+ * the post, and a new post is a draft unless the caller says `publish`.
+ */
 export type NewPost = {
   slug: string;
   title: string;
@@ -139,8 +173,13 @@ export type NewPost = {
 };
 
 /**
- * Inserts a draft with `userId` as its author, and returns the row as the
+ * Inserts a post with `userId` as its author, and returns the row as the
  * database wrote it, so its `updated_at` is the version for the next write.
+ * It is a draft, unless `options.publish` is true: only the editor's route
+ * passes that (its Publish button on a new post), and the MCP tools never do.
+ *
+ * One insert with the fields that were given: a column the database does not
+ * know is an `error`, and nothing is dropped and tried again.
  *
  * No row back and no error is the table policy hiding the new row, which is
  * `refused`, and not a success. A taken slug is `slug_taken`, also when the
@@ -150,10 +189,15 @@ export async function insertPost(
   supabase: SupabaseClient,
   userId: string,
   post: NewPost,
+  options: { publish?: boolean } = {},
 ): Promise<PostWrite> {
   try {
-    // After the spread, so neither can come from the caller.
-    const payload = { ...changes(post), is_published: false, author_id: userId };
+    // After the spread, so neither can come from the post.
+    const payload = {
+      ...changes(post),
+      is_published: options.publish === true,
+      author_id: userId,
+    };
     const { data, error } = await supabase.from("blogs").insert(payload).select();
     if (error) return failure(error);
     const row = data?.[0] as PostRow | undefined;

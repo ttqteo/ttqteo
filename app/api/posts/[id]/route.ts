@@ -1,4 +1,5 @@
-import { updatePost, type PostPatch } from "@/lib/post-store";
+import { deletePost, updatePost, type PostPatch } from "@/lib/post-store";
+import { failedWrite } from "@/lib/post-write-response";
 import { refreshPublicPages } from "@/lib/public-cache";
 import {
   createSupabaseServerClient,
@@ -138,40 +139,13 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   const supabase = await createSupabaseServerClient();
   const result = await updatePost(supabase, id, patch, expectedUpdatedAt);
 
-  switch (result.status) {
-    case "ok": {
-      const { post } = result;
-      // The post is live now, or this write moved it in or out of view.
-      const live = post.is_published && !post.deleted_at;
-      if (live || "is_published" in patch || "deleted_at" in patch) refreshPublicPages();
-      return NextResponse.json(post);
-    }
-    case "conflict":
-      // A 409 always means "reload": the post has another version than this tab's.
-      return NextResponse.json(
-        {
-          error: "Bài viết đã được sửa ở nơi khác. Hãy tải lại trang để lấy bản mới nhất.",
-          code: "changed_elsewhere",
-          updated_at: result.updatedAt,
-        },
-        { status: 409 },
-      );
-    case "not_found":
-      return NextResponse.json({ error: "Không tìm thấy bài viết." }, { status: 404 });
-    case "slug_taken":
-      return NextResponse.json(
-        { error: "Slug này đã có bài khác dùng. Hãy chọn slug khác.", code: "slug_taken" },
-        { status: 400 },
-      );
-    case "refused":
-      return NextResponse.json(
-        { error: "Cơ sở dữ liệu từ chối việc ghi. Hãy đăng nhập lại bằng tài khoản admin." },
-        { status: 403 },
-      );
-    case "error":
-      console.error("[posts PUT] supabase error:", result.message);
-      return NextResponse.json({ error: result.message }, { status: 500 });
-  }
+  if (result.status !== "ok") return failedWrite(result, "posts PUT");
+
+  const { post } = result;
+  // The post is live now, or this write moved it in or out of view.
+  const live = post.is_published && !post.deleted_at;
+  if (live || "is_published" in patch || "deleted_at" in patch) refreshPublicPages();
+  return NextResponse.json(post);
 }
 
 // DELETE /api/posts/[id]
@@ -192,25 +166,13 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
   const isPermanent = searchParams.get("permanent") === "true";
 
   const supabase = await createSupabaseServerClient();
-  let error;
+  const result = isPermanent
+    ? await deletePost(supabase, id)
+    : await updatePost(supabase, id, { deleted_at: new Date().toISOString() });
 
-  if (isPermanent) {
-    const { error: deleteError } = await supabase
-      .from("blogs")
-      .delete()
-      .eq("id", id);
-    error = deleteError;
-  } else {
-    const { error: updateError } = await supabase
-      .from("blogs")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", id);
-    error = updateError;
-  }
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+  // Success is a row that changed. A delete that touched none (no such post, or
+  // the table policy said no) is told as PUT tells it, and refreshes nothing.
+  if (result.status !== "ok") return failedWrite(result, "posts DELETE");
 
   refreshPublicPages();
   return NextResponse.json({ success: true });

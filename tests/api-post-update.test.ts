@@ -375,3 +375,220 @@ describe("pages readers see are refreshed after a write that changes them", () =
     expect(refreshed()).toHaveLength(0);
   });
 });
+
+describe("DELETE /api/posts/[id]: success only when a row changed", () => {
+  it.each([
+    ["soft", false],
+    ["permanent", true],
+  ])("the %s delete answers { success: true } for a row that changed", async (_name, permanent) => {
+    const res = await del("p1", permanent);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(refreshed()).toEqual([["/", "layout"]]);
+  });
+
+  it.each([
+    ["soft", false],
+    ["permanent", true],
+  ])("the %s delete of an id with no post is 404 and refreshes nothing", async (_name, permanent) => {
+    const res = await del("nope", permanent);
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toEqual(expect.any(String));
+    expect(db.get("p1")).toBeDefined();
+    expect(db.get("p1")!.deleted_at).toBeNull();
+    expect(refreshed()).toHaveLength(0);
+  });
+
+  it.each([
+    ["soft", false],
+    ["permanent", true],
+  ])("the %s delete of a post the table policy hides is 403 and refreshes nothing", async (_name, permanent) => {
+    const reader = createFakeBlogs({ admin: false });
+    reader.seed({ id: "p1", is_published: true, updated_at: V1 });
+    mocks.client = reader.client;
+
+    const res = await del("p1", permanent);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toEqual(expect.any(String));
+    expect(reader.get("p1")).toMatchObject({ deleted_at: null, updated_at: V1 });
+    expect(refreshed()).toHaveLength(0);
+  });
+
+  it.each([
+    ["soft", false],
+    ["permanent", true],
+  ])("the %s delete of a post the reader cannot see is 404, as it is not there to the reader", async (_name, permanent) => {
+    const reader = createFakeBlogs({ admin: false });
+    reader.seed({ id: "p1", is_published: false });
+    mocks.client = reader.client;
+
+    expect((await del("p1", permanent)).status).toBe(404);
+    expect(refreshed()).toHaveLength(0);
+  });
+
+  it.each([
+    ["soft", false],
+    ["permanent", true],
+  ])("the %s delete answers 500 with the database's message on an error", async (_name, permanent) => {
+    db.failNextWrite({ message: "connection reset" });
+    const res = await del("p1", permanent);
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("connection reset");
+    expect(db.get("p1")).toBeDefined();
+    expect(refreshed()).toHaveLength(0);
+  });
+
+  it("the soft delete stamps deleted_at and keeps the text", async () => {
+    await del("p1");
+    expect(db.get("p1")).toMatchObject({ content: "<p>Hello body</p>", title: "Hello" });
+    expect(db.get("p1")!.deleted_at).toBe("2026-12-16T08:00:00.000000+00:00");
+  });
+});
+
+describe("POST /api/posts: one insert, and never a success for a post that was not stored", () => {
+  const inserts = () => db.calls.filter((call) => call.op === "insert");
+
+  it("a good post returns the row, with the caller as its author", async () => {
+    const res = await post({
+      title: "New",
+      slug: "2026/12/16/new",
+      description: "About new",
+      content: "<p>x</p>",
+      is_published: false,
+      type: "guide",
+      tags: "a, b",
+      guide_section: "intro",
+      guide_order: 2,
+    });
+
+    expect(res.status).toBe(200);
+    const row = await res.json();
+    expect(row).toMatchObject({
+      title: "New",
+      slug: "2026/12/16/new",
+      description: "About new",
+      content: "<p>x</p>",
+      is_published: false,
+      type: "guide",
+      tags: "a, b",
+      guide_section: "intro",
+      guide_order: 2,
+      author_id: "u1",
+    });
+    expect(typeof row.id).toBe("string");
+    expect(typeof row.updated_at).toBe("string");
+    expect(db.get(row.id)).toMatchObject({ author_id: "u1" });
+    expect(inserts()).toHaveLength(1);
+  });
+
+  it("sends the columns the body has, and fills in only the content and the type", async () => {
+    await post({ title: "New", slug: "new" });
+    expect(Object.keys(inserts()[0].payload!).sort()).toEqual([
+      "author_id",
+      "content",
+      "is_published",
+      "slug",
+      "title",
+      "type",
+    ]);
+    expect(inserts()[0].payload).toMatchObject({ content: "", type: "article", is_published: false });
+  });
+
+  it("the author is the caller, whatever the body says", async () => {
+    const res = await post({ title: "New", slug: "new", author_id: "someone-else", id: "chosen" });
+    const row = await res.json();
+    expect(row.author_id).toBe("u1");
+    expect(row.id).not.toBe("chosen");
+  });
+
+  it("an insert that fails on a column is 500, makes exactly one insert, and refreshes nothing", async () => {
+    db.failNextWrite({
+      code: "PGRST204",
+      message: "Could not find the 'guide_section' column of 'blogs' in the schema cache",
+    });
+
+    const res = await post({
+      title: "New",
+      slug: "new",
+      is_published: true,
+      tags: "a",
+      guide_section: "intro",
+      guide_order: 1,
+    });
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toContain("guide_section");
+    expect(inserts()).toHaveLength(1);
+    expect(db.rows).toHaveLength(1);
+    expect(refreshed()).toHaveLength(0);
+  });
+
+  it.each(["tags", "type", "other"])("does not retry with fewer columns when the column %s is named", async (column) => {
+    db.failNextWrite({
+      code: "42703",
+      message: `column "${column}" of relation "blogs" does not exist`,
+    });
+    const res = await post({ title: "New", slug: "new", tags: "a", type: "guide" });
+    expect(res.status).toBe(500);
+    expect(inserts()).toHaveLength(1);
+    expect(db.rows).toHaveLength(1);
+  });
+
+  it("a slug that is taken is 400 slug_taken with the same message as PUT, and refreshes nothing", async () => {
+    db.seed({ id: "p2", slug: "taken" });
+    const putBody = await (await put({ slug: "taken", expected_updated_at: V1 })).json();
+    expect(putBody.code).toBe("slug_taken");
+
+    const res = await post({ title: "New", slug: "taken", is_published: true });
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe("slug_taken");
+    expect(body).toEqual(putBody);
+    expect(inserts()).toHaveLength(1);
+    expect(db.rows).toHaveLength(2);
+    expect(refreshed()).toHaveLength(0);
+  });
+
+  it("an insert the table policy hides is 403 and refreshes nothing", async () => {
+    const reader = createFakeBlogs({ admin: false });
+    mocks.client = reader.client;
+
+    const res = await post({ title: "New", slug: "new", is_published: true });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toEqual(expect.any(String));
+    expect(reader.rows).toHaveLength(0);
+    expect(refreshed()).toHaveLength(0);
+  });
+
+  it("a database error is 500 with its message", async () => {
+    db.failNextWrite({ message: "value too long", code: "22001" });
+    const res = await post({ title: "New", slug: "new" });
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("value too long");
+  });
+
+  it("a write that no answer came back for is 500, not a timeout answer, and is not cut by a timer", async () => {
+    db.failNextWrite({ message: "TypeError: fetch failed" });
+    const res = await post({ title: "New", slug: "new" });
+    expect(res.status).toBe(500);
+    expect(inserts()).toHaveLength(1);
+  });
+
+  it("a title or slug that is missing is 400 with no query", async () => {
+    expect((await post({ slug: "new" })).status).toBe(400);
+    expect((await post({ title: "New" })).status).toBe(400);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("nobody logged in is 401 and a user who is not the admin is 403, with no query", async () => {
+    mocks.user = null;
+    expect((await post({ title: "New", slug: "new" })).status).toBe(401);
+    mocks.user = { id: "u2", email: "other@example.test" };
+    mocks.admin = false;
+    expect((await post({ title: "New", slug: "new" })).status).toBe(403);
+    expect(db.calls).toHaveLength(0);
+  });
+});

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { insertPost, updatePost, type PostRow } from "@/lib/post-store";
+import { deletePost, insertPost, updatePost, type PostRow } from "@/lib/post-store";
 import { createFakeBlogs, type FakeBlogs } from "@/tests/helpers/fake-blogs";
 
 // The version the database wrote for the seeded rows. It has microseconds, which a
@@ -329,6 +329,21 @@ describe("insertPost", () => {
     expect(other.rows).toHaveLength(0);
   });
 
+  it("publishes at once only when the caller asks with the option, never through the post", async () => {
+    const asked = await insertPost(db.client, "user-7", draft, { publish: true });
+    expect(asked.status === "ok" && asked.post).toMatchObject({
+      is_published: true,
+      author_id: "user-7",
+    });
+
+    const notAsked = await insertPost(db.client, "user-7", { ...draft, slug: "another" });
+    expect(notAsked.status === "ok" && notAsked.post.is_published).toBe(false);
+
+    const sneaky = { ...draft, slug: "sneaky", is_published: true };
+    const viaPost = await insertPost(db.client, "user-7", sneaky, {});
+    expect(viaPost.status === "ok" && viaPost.post.is_published).toBe(false);
+  });
+
   it("is error with the database's message, and connection when no answer came back", async () => {
     db.failNextWrite({ message: "value too long", code: "22001" });
     expect(await insertPost(db.client, "u", draft)).toEqual({
@@ -354,5 +369,55 @@ describe("insertPost", () => {
       connection: true,
     });
     expect(db.rows).toHaveLength(1);
+  });
+});
+
+describe("deletePost", () => {
+  it("ok with the row that went, and the row is gone", async () => {
+    const result = await deletePost(db.client, id);
+    expect(result.status === "ok" && result.post).toMatchObject({ id: "p1", title: "Hello" });
+    expect(db.get(id)).toBeUndefined();
+    expect(db.calls.map((call) => call.op)).toEqual(["delete"]);
+  });
+
+  it("not_found for an id that is not there, and no other row goes", async () => {
+    expect(await deletePost(db.client, "nope")).toEqual({ status: "not_found" });
+    expect(db.rows).toHaveLength(1);
+  });
+
+  it("refused when the post is there and the table policy changed nothing", async () => {
+    const reader = createFakeBlogs({ admin: false });
+    reader.seed({ id: "p1", is_published: true, updated_at: V1 });
+
+    expect(await deletePost(reader.client, "p1")).toEqual({ status: "refused" });
+    expect(reader.get("p1")).toBeDefined();
+
+    // A post the reader cannot see is, to the reader, not there.
+    reader.seed({ id: "p2", is_published: false });
+    expect(await deletePost(reader.client, "p2")).toEqual({ status: "not_found" });
+    expect(reader.get("p2")).toBeDefined();
+  });
+
+  it("error with the database's message, and connection when no answer came back", async () => {
+    db.failNextWrite({ message: "update or delete violates foreign key", code: "23503" });
+    expect(await deletePost(db.client, id)).toEqual({
+      status: "error",
+      message: "update or delete violates foreign key",
+    });
+
+    db.failNextWrite({ message: "<html>502 Bad Gateway</html>" });
+    expect(await deletePost(db.client, id)).toMatchObject({ status: "error", connection: true });
+
+    const throwing = {
+      from() {
+        throw new Error("fetch failed");
+      },
+    } as unknown as SupabaseClient;
+    expect(await deletePost(throwing, id)).toEqual({
+      status: "error",
+      message: "fetch failed",
+      connection: true,
+    });
+    expect(db.get(id)).toBeDefined();
   });
 });
