@@ -4,8 +4,13 @@ import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { authCallbackUrl } from "@/lib/site-path";
 
-export function LoginButton() {
+/**
+ * `next` is the path on this site that the login comes back to. Without it the
+ * login lands on /admin, as it always has.
+ */
+export function LoginButton({ next }: { next?: string }) {
   const [loading, setLoading] = useState(false);
   const supabase = createSupabaseBrowserClient();
 
@@ -14,7 +19,7 @@ export function LoginButton() {
     await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: authCallbackUrl(window.location.origin, next),
       },
     });
   };

@@ -51,5 +51,9 @@ export const config = {
   // phiên đã chết thì auth-js dọn phiên và xoá luôn code verifier của PKCE,
   // nên lần đổi `code` ngay sau đó thất bại và không đăng nhập lại được. Xem
   // tests/proxy.test.ts.
-  matcher: ["/admin/:path*"],
+  //
+  // /oauth/consent is here so that an expired session is refreshed where the
+  // new cookies can be written. The page reads the session without being able
+  // to write one, and an expired token there would look like nobody logged in.
+  matcher: ["/admin/:path*", "/oauth/consent"],
 };

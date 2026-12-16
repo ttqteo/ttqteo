@@ -109,6 +109,19 @@ describe("proxy matcher", () => {
     expect(unstable_doesMiddlewareMatch({ config, url: "/admin/edit/1" })).toBe(true);
   });
 
+  it("chạy trên trang Cho phép /oauth/consent, kể cả khi có ?authorization_id", () => {
+    // Trang đó chỉ đọc được phiên, không ghi được cookie, nên phiên hết hạn phải
+    // được làm mới ở đây.
+    expect(unstable_doesMiddlewareMatch({ config, url: "/oauth/consent" })).toBe(true);
+    expect(
+      unstable_doesMiddlewareMatch({ config, url: "/oauth/consent?authorization_id=abc-1" }),
+    ).toBe(true);
+  });
+
+  it("không chạy trên trang khác dưới /oauth", () => {
+    expect(unstable_doesMiddlewareMatch({ config, url: "/oauth/other" })).toBe(false);
+  });
+
   it("không chạy trên /auth/callback", () => {
     expect(unstable_doesMiddlewareMatch({ config, url: "/auth/callback?code=abc" })).toBe(
       false,
@@ -137,6 +150,46 @@ describe("/auth/callback", () => {
     const response = await callback("?code=abc");
     expect(response.headers.get("location")).toBe("https://ttqteo.dev/admin");
     expect(decode(jar.get(SESSION)!).access_token).toBe("new.access.token");
+  });
+
+  describe("`next`", () => {
+    // Một phiên hợp lệ: verifier đúng, nên mọi trường hợp dưới đây đều đăng nhập
+    // được và chỉ khác nhau ở chỗ được đưa tới đâu.
+    const signedIn = async (next?: string) => {
+      jar.set(VERIFIER, VERIFIER_COOKIE);
+      const query = new URLSearchParams({ code: "abc" });
+      if (next !== undefined) query.set("next", next);
+      const response = await callback(`?${query}`);
+      return response.headers.get("location");
+    };
+
+    it("đi theo một đường dẫn trên chính trang này, kể cả khi nó có query", async () => {
+      expect(await signedIn("/oauth/consent?authorization_id=abc-1")).toBe(
+        "https://ttqteo.dev/oauth/consent?authorization_id=abc-1",
+      );
+    });
+
+    it("không có `next` thì về /admin như trước", async () => {
+      expect(await signedIn()).toBe("https://ttqteo.dev/admin");
+    });
+
+    it.each([
+      ["địa chỉ không bắt đầu bằng dấu gạch", "@evil.example"],
+      ["địa chỉ cùng giao thức", "//evil.example"],
+      ["gạch ngược mà trình phân tích URL đọc thành gạch xuôi", "/\\evil.example"],
+      ["địa chỉ đầy đủ của trang khác", "https://evil.example/phish"],
+      ["tab mà trình phân tích URL bỏ đi, chỉ còn //", "/\t/evil.example"],
+      ["địa chỉ javascript", "javascript:alert(1)"],
+      ["giá trị rỗng", ""],
+    ])("ở lại trang này với %s: về /admin", async (_name, next) => {
+      expect(await signedIn(next)).toBe("https://ttqteo.dev/admin");
+    });
+
+    it("đổi `code` thất bại thì không đi tới `next`, mà về /admin kèm báo lỗi", async () => {
+      jar.set(VERIFIER, encode("wrong"));
+      const response = await callback("?code=abc&next=%2Foauth%2Fconsent%3Fauthorization_id%3Dx");
+      expect(response.headers.get("location")).toBe("https://ttqteo.dev/admin?login=failed");
+    });
   });
 
   it("đổi `code` thất bại: về trang đăng nhập ở /admin kèm báo lỗi", async () => {

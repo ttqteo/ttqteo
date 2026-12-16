@@ -1,11 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { siteUrl } from "@/lib/site-path";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/admin";
+  // `next` is the visitor's to set. Only a path on this site is followed, and
+  // the redirect goes to the address the URL parser resolved, never to a
+  // string that was joined. See lib/site-path.ts.
+  const next = siteUrl(searchParams.get("next"), origin);
 
   if (code) {
     const cookieStore = await cookies();
@@ -33,7 +37,7 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
+      return NextResponse.redirect(next);
     }
     console.error("[auth-callback] exchange failed:", error.message);
   } else {

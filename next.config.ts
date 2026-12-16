@@ -32,6 +32,20 @@ const nextConfig: NextConfig = {
       static: 300,
     },
   },
+  // The Allow page must not be put in a frame: a page that frames it could
+  // place its own button over Allow. `frame-ancestors` is the current form and
+  // `X-Frame-Options` covers a browser that does not read it.
+  async headers() {
+    return [
+      {
+        source: "/oauth/consent",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
+    ];
+  },
   // /system-design was the live URL before series moved under /series/.
   // Permanent so existing links and search results follow to the new hub.
   async redirects() {
