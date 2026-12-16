@@ -3,6 +3,7 @@ import {
   getUser,
   isAdmin,
 } from "@/lib/supabase-server";
+import { refreshPublicPages } from "@/lib/public-cache";
 import { safeFetch } from "@/lib/supabase-safe-fetch";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -130,6 +131,10 @@ export async function POST(request: NextRequest) {
       { status }
     );
   }
+
+  // The editor's Publish button on a new post comes here. A draft is not visible
+  // to readers, so it refreshes nothing.
+  if (result.data?.is_published === true) refreshPublicPages();
 
   return NextResponse.json(result.data);
 }
