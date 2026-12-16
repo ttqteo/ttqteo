@@ -48,6 +48,11 @@ function fakeServer(startVersion = V1) {
   let version = startVersion;
   let n = 0;
   const calls: Call[] = [];
+  // While holding, the server has done its part (the write is made, the version
+  // moves on) but the answer does not reach the tab until `release()`: the
+  // request is in flight, and the author can type in the meantime.
+  let holding = false;
+  const gates: Array<() => void> = [];
   const bump = () => {
     n += 1;
     version = `2026-12-16T03:30:${String(n).padStart(2, "0")}.000001+00:00`;
@@ -65,15 +70,18 @@ function fakeServer(startVersion = V1) {
       body: JSON.parse(String(init?.body ?? "{}")),
     };
     calls.push(call);
-    if (call.method === "POST") return reply(200, { id: "new-1", updated_at: bump() });
-    if (call.body.expected_updated_at !== version) {
-      return reply(409, {
-        error: "Bài viết đã được sửa ở nơi khác.",
-        code: "changed_elsewhere",
-        updated_at: version,
-      });
-    }
-    return reply(200, { id: "p1", updated_at: bump() });
+    const answer =
+      call.method === "POST"
+        ? reply(200, { id: "new-1", updated_at: bump() })
+        : call.body.expected_updated_at !== version
+          ? reply(409, {
+              error: "Bài viết đã được sửa ở nơi khác.",
+              code: "changed_elsewhere",
+              updated_at: version,
+            })
+          : reply(200, { id: "p1", updated_at: bump() });
+    if (holding) await new Promise<void>((resolve) => gates.push(resolve));
+    return answer;
   });
   return {
     calls,
@@ -83,6 +91,15 @@ function fakeServer(startVersion = V1) {
     },
     /** A write from Claude, or from another tab. */
     changeElsewhere: () => bump(),
+    /** From now on, answers wait for `release()`. */
+    hold: () => {
+      holding = true;
+    },
+    /** Lets every held answer through, and stops holding. */
+    release: () => {
+      holding = false;
+      gates.splice(0).forEach((open) => open());
+    },
   };
 }
 
@@ -421,6 +438,211 @@ describe("a draft restored from another version", () => {
     await wait(AUTOSAVE_MS);
     expect(server.calls).toHaveLength(1);
     expect(server.calls[0].body.content).toBe("<p>old local text</p>");
+  });
+});
+
+/** Whether the browser would be asked before it closes the tab. */
+const askedBeforeLeaving = () => {
+  const leaving = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(leaving);
+  return leaving.defaultPrevented;
+};
+
+describe("text typed while a save is in flight", () => {
+  it("stays guarded and in the local draft after a button save of a draft post, and the autosave then sends it", async () => {
+    renderEditor({ isNew: false, initialData: draftPost });
+    await settle();
+
+    typeContent("<p>one</p>");
+    server.hold();
+    await press("Save Draft");
+    expect(server.calls).toHaveLength(1);
+    expect(server.calls[0].body.content).toBe("<p>one</p>");
+
+    typeContent("<p>two</p>");
+    server.release();
+    await settle();
+
+    // The answer holds "one": "two" is on neither the server nor, until now, in the draft.
+    expect(askedBeforeLeaving()).toBe(true);
+    expect(readEditorDraft("p1")?.content).toBe("<p>two</p>");
+    expect(server.calls).toHaveLength(1);
+    const afterAnswer = server.version;
+
+    await wait(AUTOSAVE_MS);
+    expect(server.calls).toHaveLength(2);
+    expect(server.calls[1]).toMatchObject({
+      method: "PUT",
+      body: { content: "<p>two</p>", expected_updated_at: afterAnswer },
+    });
+    expect(server.calls[1].body).not.toHaveProperty("is_published");
+    // Now the server holds it: the guards go off and the draft is gone.
+    expect(askedBeforeLeaving()).toBe(false);
+    expect(readEditorDraft("p1")).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("stays guarded and in the local draft after an autosave, and the next autosave sends it", async () => {
+    renderEditor({ isNew: false, initialData: draftPost });
+    await settle();
+
+    typeContent("<p>one</p>");
+    server.hold();
+    await wait(AUTOSAVE_MS);
+    expect(server.calls).toHaveLength(1);
+    expect(server.calls[0].body.content).toBe("<p>one</p>");
+
+    typeContent("<p>two</p>");
+    server.release();
+    await settle();
+
+    expect(askedBeforeLeaving()).toBe(true);
+    expect(readEditorDraft("p1")?.content).toBe("<p>two</p>");
+    expect(server.calls).toHaveLength(1);
+    const afterAnswer = server.version;
+
+    await wait(AUTOSAVE_MS);
+    expect(server.calls).toHaveLength(2);
+    expect(server.calls[1].body).toMatchObject({
+      content: "<p>two</p>",
+      expected_updated_at: afterAnswer,
+    });
+    expect(askedBeforeLeaving()).toBe(false);
+    expect(readEditorDraft("p1")).toBeNull();
+  });
+
+  it("stays guarded and in the local draft after a button save of a published post, and autosave sends nothing", async () => {
+    renderEditor({ isNew: false, initialData: { ...draftPost, is_published: true } });
+    await settle();
+
+    typeContent("<p>one</p>");
+    server.hold();
+    await press("Save");
+    expect(server.calls).toHaveLength(1);
+
+    typeContent("<p>two</p>");
+    server.release();
+    await settle();
+
+    expect(askedBeforeLeaving()).toBe(true);
+    expect(readEditorDraft("p1")?.content).toBe("<p>two</p>");
+
+    await wait(AUTOSAVE_MS * 3);
+    expect(server.calls).toHaveLength(1);
+    expect(askedBeforeLeaving()).toBe(true);
+    expect(readEditorDraft("p1")?.content).toBe("<p>two</p>");
+  });
+
+  it("clears the guards and the local draft when nothing was typed during the save", async () => {
+    renderEditor({ isNew: false, initialData: draftPost });
+    await settle();
+
+    typeContent("<p>one</p>");
+    expect(askedBeforeLeaving()).toBe(true);
+    server.hold();
+    await press("Save Draft");
+    server.release();
+    await settle();
+
+    expect(server.calls).toHaveLength(1);
+    expect(askedBeforeLeaving()).toBe(false);
+    expect(readEditorDraft("p1")).toBeNull();
+
+    // And nothing is left over to send.
+    await wait(AUTOSAVE_MS * 2);
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it("clears them the same way after an autosave that nothing was typed during", async () => {
+    renderEditor({ isNew: false, initialData: draftPost });
+    await settle();
+
+    typeContent("<p>one</p>");
+    server.hold();
+    await wait(AUTOSAVE_MS);
+    server.release();
+    await settle();
+
+    expect(server.calls).toHaveLength(1);
+    expect(askedBeforeLeaving()).toBe(false);
+    expect(readEditorDraft("p1")).toBeNull();
+  });
+
+  it("runs an autosave that came due during a button save once that save ends", async () => {
+    renderEditor({ isNew: false, initialData: draftPost });
+    await settle();
+
+    typeContent("<p>one</p>");
+    server.hold();
+    await press("Save Draft");
+    expect(server.calls).toHaveLength(1);
+    // The server made the write, so this is the version the held answer carries.
+    const inTheAnswer = server.version;
+
+    // The timer for "two" runs out while the button save is still in flight.
+    typeContent("<p>two</p>");
+    await wait(AUTOSAVE_MS * 2);
+    expect(server.calls).toHaveLength(1);
+    // Nothing is sent, but the text is not left with nothing holding it.
+    expect(readEditorDraft("p1")?.content).toBe("<p>two</p>");
+
+    server.release();
+    await settle();
+
+    // No new wait: the idle time is already over.
+    expect(server.calls).toHaveLength(2);
+    expect(server.calls[1].body).toMatchObject({
+      content: "<p>two</p>",
+      expected_updated_at: inTheAnswer,
+    });
+    expect(server.calls[1].body).not.toHaveProperty("is_published");
+    expect(askedBeforeLeaving()).toBe(false);
+    expect(readEditorDraft("p1")).toBeNull();
+  });
+
+  it("puts text typed while a new post is created in the draft of the post it became", async () => {
+    renderEditor({ isNew: true });
+    await settle();
+
+    fireEvent.change(screen.getByPlaceholderText("Title"), { target: { value: "Bài mới" } });
+    server.hold();
+    await press("Save Draft");
+    expect(server.calls[0]).toMatchObject({ url: "/api/posts", method: "POST" });
+
+    fireEvent.change(screen.getByPlaceholderText("Title"), {
+      target: { value: "Bài mới, viết tiếp" },
+    });
+    server.release();
+    await settle();
+
+    // The page that replaces this one reads the draft of the new id.
+    expect(router.replace).toHaveBeenCalledWith("/admin/edit/new-1");
+    expect(askedBeforeLeaving()).toBe(true);
+    expect(readEditorDraft("new-1")).toMatchObject({
+      title: "Bài mới, viết tiếp",
+      updatedAt: server.version,
+    });
+  });
+
+  it("keeps the text of a post that autosaves to the local draft only when the save in flight was Publish", async () => {
+    renderEditor({ isNew: false, initialData: draftPost });
+    await settle();
+
+    typeContent("<p>one</p>");
+    server.hold();
+    await press("Publish");
+    expect(server.calls[0].body.is_published).toBe(true);
+
+    typeContent("<p>two</p>");
+    server.release();
+    await settle();
+
+    // The tab now acts as a live post: guarded, in the draft, and nothing sent.
+    expect(hasButton("Unpublish")).toBe(true);
+    expect(askedBeforeLeaving()).toBe(true);
+    await wait(AUTOSAVE_MS * 2);
+    expect(server.calls).toHaveLength(1);
+    expect(readEditorDraft("p1")?.content).toBe("<p>two</p>");
   });
 });
 

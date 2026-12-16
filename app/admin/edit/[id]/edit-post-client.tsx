@@ -94,7 +94,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 const Tldraw = dynamic(() => import("tldraw").then((m) => m.Tldraw), {
@@ -169,6 +175,17 @@ const ALIGN_CLASS: Record<EditorAlign, string> = {
   center: "mx-auto",
   left: "mr-auto",
 };
+
+/** The text of the post the way the local draft and the baseline hold it. */
+function bodyOf(post: PostFields): EditorDraftBody {
+  return {
+    title: post.title,
+    description: post.description,
+    content: post.content,
+    tags: post.tags ?? "",
+    slug: post.slug,
+  };
+}
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -364,8 +381,25 @@ export default function EditPostClient({
     slug: initialData?.slug || "",
   });
 
+  // The text on screen right now. A save that lands runs in the closure of the
+  // render that started it, where `post` is the text it sent, so to see whether
+  // the author typed while the request was in flight it reads this instead.
+  // Kept in a layout effect, which a render commits before any answer is handled.
+  const currentBodyRef = useRef<EditorDraftBody>(bodyOf(post));
+  useLayoutEffect(() => {
+    currentBodyRef.current = bodyOf(post);
+  });
+
   // A manual save in flight must not be raced by the autosave timer.
   const loadingActionRef = useRef<string | null>(null);
+  // Set when an autosave timer ran out during a manual save and had to give way.
+  // The autosave effect then runs again once that save ends, with no wait: the
+  // idle time it was waiting for is already over.
+  const autosaveDueRef = useRef(false);
+  // Bumped to run the autosave effect again with no change of text: after a save
+  // landed while newer text was waiting, and after a manual save that an
+  // autosave timer ran into.
+  const [turn, setTurn] = useState(0);
 
   // Whether the *server* is behind. Distinct from `saveState`: a published post
   // autosaves to localStorage only, so it can read "đã lưu" and still be unsaved
@@ -542,6 +576,34 @@ export default function EditPostClient({
     setRecoverable(null);
   };
 
+  // A good save landed, for the buttons and for autosave: `sent` is the text of
+  // the request, and it is now what the server holds.
+  //
+  // The author may have typed while the request was in flight. That text is on
+  // neither the server nor, until now, in the local draft, so the leave guards
+  // stay on and the draft is set to it, and the autosave effect runs again so
+  // the text gets its turn: sent for a post that autosaves to the server,
+  // written to the draft for one that does not. With nothing typed, the guards
+  // go off and the draft is cleared, as the server now has everything.
+  const afterGoodSave = useCallback(
+    (sent: EditorDraftBody) => {
+      baselineRef.current = sent;
+      const current = currentBodyRef.current;
+      clearEditorDraft(postId);
+      if (!draftDiffersFrom({ ...current, savedAt: 0 }, sent)) {
+        setDirtyVsServer(false);
+        return;
+      }
+      // Under the id the saver holds: a post this save created has one, and the
+      // page that replaces this one reads its draft by it. Written on the
+      // version from the answer, which is what the newer text sits on.
+      saveEditorDraft(saver.postId ?? postId, current, Date.now(), saver.version);
+      setDirtyVsServer(true);
+      setTurn((n) => n + 1);
+    },
+    [postId, saver],
+  );
+
   // Autosave. The local snapshot is the part that survives a reload and is
   // written for every post; the server write is deliberately narrower. A post
   // that is already published is never saved without pressing the button — a
@@ -550,6 +612,11 @@ export default function EditPostClient({
   // same holds for text restored from a draft of another version, until a save
   // button is pressed, and for every post after a 409.
   useEffect(() => {
+    // An autosave owed from a manual save that was running: consumed here, and
+    // set again if the timer below has to give way once more.
+    const due = autosaveDueRef.current;
+    autosaveDueRef.current = false;
+
     const body: EditorDraftBody = {
       title: post.title,
       description: post.description,
@@ -579,9 +646,19 @@ export default function EditPostClient({
     setSaveState("dirty");
     const payload = buildPayload();
 
-    const timer = window.setTimeout(async () => {
-      if (loadingActionRef.current) return;
+    const autosave = async () => {
+      // A save that landed since this was scheduled may already hold this text.
+      if (!draftDiffersFrom({ ...body, savedAt: 0 }, baselineRef.current)) return;
+
+      // The text is the author's whether or not it can go to the server now.
       saveEditorDraft(postId, body, Date.now(), draftVersion());
+
+      if (loadingActionRef.current) {
+        // A manual save is running and must not be raced. The effect runs again
+        // when it ends, and this autosave is due then.
+        autosaveDueRef.current = true;
+        return;
+      }
 
       if (isNew || !postId || published || held) {
         setLastSaved(new Date());
@@ -593,10 +670,9 @@ export default function EditPostClient({
       setSaveState("saving");
       const result = await saver.save(payload);
       if (result.ok) {
-        baselineRef.current = body;
-        setDirtyVsServer(false);
-        // The server now holds it, so the local copy has nothing left to rescue.
-        clearEditorDraft(postId);
+        // The baseline is the text that was sent. Text typed since is handled
+        // there: it keeps the guards on and gets its turn.
+        afterGoodSave(body);
         setLastSaved(new Date());
         setSaveState("saved");
       } else if (result.conflict) {
@@ -608,8 +684,15 @@ export default function EditPostClient({
         // Keep the local snapshot: a failed autosave is exactly when it matters.
         setSaveState("error");
       }
-    }, AUTOSAVE_MS);
+    };
 
+    if (due) {
+      // Owed since a manual save was running, which has ended: the idle time was
+      // already waited, so it goes now and not after another wait.
+      void autosave();
+      return;
+    }
+    const timer = window.setTimeout(autosave, AUTOSAVE_MS);
     return () => window.clearTimeout(timer);
   }, [
     post.title,
@@ -624,6 +707,8 @@ export default function EditPostClient({
     postId,
     isNew,
     buildPayload,
+    afterGoodSave,
+    turn,
   ]);
 
   // Leaving with the server behind. Two mechanisms, because a page can be left
@@ -757,26 +842,24 @@ export default function EditPostClient({
     action: string,
     { leaveTo, stayInWrite = false }: SaveOptions = {},
   ) => {
+    // Set here and not only by the effect that follows `loadingAction`: an
+    // autosave timer that runs out between this and the next render has to see
+    // that a save is running, or it would neither wait nor be owed.
+    loadingActionRef.current = action;
     setLoadingAction(action);
     try {
       const result = await saver.save({ ...buildPayload(), is_published: publish });
 
       if (result.ok) {
-        baselineRef.current = {
-          title: post.title,
-          description: post.description,
-          content: post.content,
-          tags: post.tags ?? "",
-          slug: post.slug,
-        };
-        clearEditorDraft(postId);
+        // `post` is the text this save sent. What was typed since is on screen
+        // and not in it: afterGoodSave tells the two apart.
+        afterGoodSave(bodyOf(post));
         setRecoverable(null);
         // A press of a save button is the author's say: it ends the wait of
         // restored text, and the tab now holds the state it just saved.
         setHeld(null);
         setPublished(publish);
         setSaveState("saved");
-        setDirtyVsServer(false);
         // Saving a draft is usually the moment you want to see how it reads,
         // so it lands in preview. Only for the explicit button: autosave fires
         // every few seconds and Ctrl+S gets pressed mid-sentence out of habit,
@@ -816,7 +899,11 @@ export default function EditPostClient({
       // routing after a good save.
       toast.error(e instanceof Error ? e.message : "Failed to save");
     } finally {
+      loadingActionRef.current = null;
       setLoadingAction(null);
+      // An autosave timer ran out while this save was running and gave way:
+      // run the effect again, and it sends what is still unsaved at once.
+      if (autosaveDueRef.current) setTurn((n) => n + 1);
     }
   };
 
