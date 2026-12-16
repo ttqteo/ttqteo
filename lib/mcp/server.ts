@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { registerPostTools } from "@/lib/mcp/post-tools";
 
 /**
  * What a tool may use. It is built by lib/mcp/auth.ts for one request, after
@@ -18,15 +19,15 @@ export type PostToolContext = {
 
 /**
  * One MCP server for one request: the endpoint is stateless, so nothing here
- * outlives the call. The post tools are registered here (Task 8).
+ * outlives the call. The post tools are in lib/mcp/post-tools.ts.
  */
 export function createPostServer(context: PostToolContext): McpServer {
-  // The tools that read the context are added next. Until then it is unused.
-  void context;
-  return new McpServer(
+  const server = new McpServer(
     { name: "ttqteo-posts", version: "1.0.0" },
     {
       instructions: "Write, edit and publish the posts of ttqteo.dev. A new post is always a draft.",
     },
   );
+  registerPostTools(server, context);
+  return server;
 }

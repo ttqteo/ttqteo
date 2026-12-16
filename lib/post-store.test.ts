@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { updatePost, type PostRow } from "@/lib/post-store";
+import { insertPost, updatePost, type PostRow } from "@/lib/post-store";
 import { createFakeBlogs, type FakeBlogs } from "@/tests/helpers/fake-blogs";
 
 // The version the database wrote for the seeded rows. It has microseconds, which a
@@ -220,13 +220,139 @@ describe("updatePost: when nothing changed", () => {
     expect(await updatePost(throwing, id, { title: "New" }, V1)).toEqual({
       status: "error",
       message: "fetch failed",
+      connection: true,
     });
 
     // The update finds nothing, and then the read that tells the cases apart fails.
-    db.failNextRead({ message: "read failed" });
+    db.failNextRead({ message: "read failed", code: "XX000" });
     expect(await updatePost(db.client, "nope", { title: "New" }, V1)).toEqual({
       status: "error",
       message: "read failed",
     });
+  });
+
+  it("an error with no code, or the network's own words, says that no answer came back", async () => {
+    db.failNextWrite({ message: "<html>502 Bad Gateway</html>" });
+    expect(await updatePost(db.client, id, { title: "New" }, V1)).toEqual({
+      status: "error",
+      message: "<html>502 Bad Gateway</html>",
+      connection: true,
+    });
+
+    db.failNextWrite({ message: "TypeError: fetch failed", code: "ECONNRESET" });
+    expect(await updatePost(db.client, id, { title: "New" }, V1)).toMatchObject({
+      status: "error",
+      connection: true,
+    });
+
+    // The database did answer: the write is known not to have happened.
+    db.failNextWrite({ message: "value too long", code: "22001" });
+    expect(await updatePost(db.client, id, { title: "New" }, V1)).toEqual({
+      status: "error",
+      message: "value too long",
+    });
+    expect(db.get(id)!.title).toBe("Hello");
+  });
+
+  it("a policy violation that the database reports as an error is refused", async () => {
+    db.failNextWrite({ message: "new row violates row-level security policy", code: "42501" });
+    expect(await updatePost(db.client, id, { title: "New" }, V1)).toEqual({ status: "refused" });
+  });
+});
+
+describe("insertPost", () => {
+  const draft = {
+    slug: "2026/12/16/new-post",
+    title: "New post",
+    content: "<p>Body</p>",
+    type: "article",
+  };
+
+  it("stores a draft with the caller as author, and returns the row the database wrote", async () => {
+    const result = await insertPost(db.client, "user-7", draft);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.post).toMatchObject({
+      slug: "2026/12/16/new-post",
+      title: "New post",
+      content: "<p>Body</p>",
+      type: "article",
+      is_published: false,
+      author_id: "user-7",
+    });
+    expect(result.post.updated_at).toMatch(/\.\d{6}\+00:00$/);
+    expect(db.get(result.post.id)).toMatchObject({ author_id: "user-7", is_published: false });
+  });
+
+  it("sends the fields that were given and no others", async () => {
+    await insertPost(db.client, "user-7", { ...draft, tags: "aws, fcj", guide_order: 3 });
+    const sent = db.calls.filter((call) => call.op === "insert").at(-1)!.payload!;
+    expect(Object.keys(sent).sort()).toEqual([
+      "author_id",
+      "content",
+      "guide_order",
+      "is_published",
+      "slug",
+      "tags",
+      "title",
+      "type",
+    ]);
+  });
+
+  it("is a draft whatever the caller passes at runtime", async () => {
+    const sneaky = { ...draft, is_published: true, author_id: "someone-else", id: "chosen" };
+    const result = await insertPost(db.client, "user-7", sneaky);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.post).toMatchObject({ is_published: false, author_id: "user-7" });
+    expect(result.post.id).not.toBe("chosen");
+  });
+
+  it("a slug that is taken is slug_taken, and nothing is stored", async () => {
+    const before = db.rows.length;
+    expect(await insertPost(db.client, "u", { ...draft, slug: "2026/10/20/hello" })).toEqual({
+      status: "slug_taken",
+    });
+    expect(db.rows).toHaveLength(before);
+  });
+
+  it("a slug that a post in the trash holds is taken too", async () => {
+    db.seed({ id: "gone", slug: "in-the-trash", deleted_at: "2026-12-01T00:00:00.000000+00:00" });
+    expect(await insertPost(db.client, "u", { ...draft, slug: "in-the-trash" })).toEqual({
+      status: "slug_taken",
+    });
+  });
+
+  it("is refused, not ok, when the table policy hides the new row", async () => {
+    const other = createFakeBlogs({ admin: false });
+    expect(await insertPost(other.client, "u", draft)).toEqual({ status: "refused" });
+    expect(other.rows).toHaveLength(0);
+  });
+
+  it("is error with the database's message, and connection when no answer came back", async () => {
+    db.failNextWrite({ message: "value too long", code: "22001" });
+    expect(await insertPost(db.client, "u", draft)).toEqual({
+      status: "error",
+      message: "value too long",
+    });
+
+    db.failNextWrite({ message: "TypeError: fetch failed" });
+    expect(await insertPost(db.client, "u", draft)).toEqual({
+      status: "error",
+      message: "TypeError: fetch failed",
+      connection: true,
+    });
+
+    const throwing = {
+      from() {
+        throw new Error("fetch failed");
+      },
+    } as unknown as SupabaseClient;
+    expect(await insertPost(throwing, "u", draft)).toEqual({
+      status: "error",
+      message: "fetch failed",
+      connection: true,
+    });
+    expect(db.rows).toHaveLength(1);
   });
 });

@@ -30,16 +30,42 @@ export type PostWrite =
   | { status: "not_found" }
   | { status: "slug_taken" }
   | { status: "refused" }
-  | { status: "error"; message: string };
+  // `connection` is set when no answer of the database came back (the client
+  // threw, or the failure was the network's), so the write may have landed.
+  | { status: "error"; message: string; connection?: true };
 
 /** Postgres: unique_violation. `blogs` has one unique column besides the key, the slug. */
 const UNIQUE_VIOLATION = "23505";
+/** Postgres: insufficient_privilege, which is what a row level security check that fails on a write says. */
+const POLICY_VIOLATION = "42501";
+
+/** The client's own words for a network failure, as supabase-js puts them in `message`. */
+const NETWORK_FAILURE = /^(TypeError|FetchError|AbortError|TimeoutError)\b/;
 
 type DbError = { message: string; code?: string };
 
+/**
+ * Whether an error is not an answer of the database. Every error that
+ * PostgREST sends carries a code, so one without it is a gateway's page, and
+ * one in the client's own words is the network failing.
+ */
+export function gaveNoAnswer(error: DbError): boolean {
+  return !error.code || NETWORK_FAILURE.test(error.message);
+}
+
 function failure(error: DbError): PostWrite {
   if (error.code === UNIQUE_VIOLATION) return { status: "slug_taken" };
+  if (error.code === POLICY_VIOLATION) return { status: "refused" };
+  if (gaveNoAnswer(error)) return { status: "error", message: error.message, connection: true };
   return { status: "error", message: error.message };
+}
+
+function thrown(error: unknown): PostWrite {
+  return {
+    status: "error",
+    message: error instanceof Error ? error.message : String(error),
+    connection: true,
+  };
 }
 
 /** The keys that are in the patch. A key set to `undefined` is not in it; `null` and `""` are. */
@@ -96,6 +122,43 @@ export async function updatePost(
     }
     return { status: "refused" };
   } catch (error) {
-    return { status: "error", message: error instanceof Error ? error.message : String(error) };
+    return thrown(error);
+  }
+}
+
+/** What a new post is made of. There is no `is_published`: a new post is always a draft. */
+export type NewPost = {
+  slug: string;
+  title: string;
+  content: string;
+  type: string;
+  description?: string | null;
+  tags?: string | null;
+  guide_section?: string | null;
+  guide_order?: number | null;
+};
+
+/**
+ * Inserts a draft with `userId` as its author, and returns the row as the
+ * database wrote it, so its `updated_at` is the version for the next write.
+ *
+ * No row back and no error is the table policy hiding the new row, which is
+ * `refused`, and not a success. A taken slug is `slug_taken`, also when the
+ * post that holds it is in the trash.
+ */
+export async function insertPost(
+  supabase: SupabaseClient,
+  userId: string,
+  post: NewPost,
+): Promise<PostWrite> {
+  try {
+    // After the spread, so neither can come from the caller.
+    const payload = { ...changes(post), is_published: false, author_id: userId };
+    const { data, error } = await supabase.from("blogs").insert(payload).select();
+    if (error) return failure(error);
+    const row = data?.[0] as PostRow | undefined;
+    return row ? { status: "ok", post: row } : { status: "refused" };
+  } catch (error) {
+    return thrown(error);
   }
 }
