@@ -16,7 +16,8 @@ import "./globals.css";
 
 const newsreader = Newsreader({
   subsets: ["latin"],
-  weight: ["400"],
+  // 300 is the homepage display weight: at 184px the 400 cut reads heavy.
+  weight: ["300", "400"],
   style: ["normal", "italic"],
   variable: "--font-serif",
   display: "swap",

@@ -11,6 +11,8 @@ export interface IndexEntry {
   groupYear?: number;
   title: string;
   description?: string;
+  /** One line for the homepage Built scene, where `description` runs long. */
+  tagline?: string;
   role?: "solo" | "lead" | "team";
   stack?: string[];
   metric?: string;
@@ -28,19 +30,26 @@ export interface IndexEntry {
 
 const STACK_VISIBLE = 3;
 
-export function IndexTable({ entries }: { entries: IndexEntry[] }) {
+export function IndexTable({
+  entries,
+  showYear = true,
+}: {
+  entries: IndexEntry[];
+  /** Off when a heading above the table already names the year. */
+  showYear?: boolean;
+}) {
   return (
     <ul>
       {entries.map((e, i) => (
         <li key={`${e.year}-${e.title}-${i}`}>
-          <IndexRow entry={e} />
+          <IndexRow entry={e} showYear={showYear} />
         </li>
       ))}
     </ul>
   );
 }
 
-function IndexRow({ entry }: { entry: IndexEntry }) {
+function IndexRow({ entry, showYear }: { entry: IndexEntry; showYear: boolean }) {
   const visible = (entry.stack ?? []).slice(0, STACK_VISIBLE);
   const overflow = (entry.stack?.length ?? 0) - visible.length;
   const Icon = entry.external ? ArrowUpRight : ArrowRight;
@@ -56,9 +65,11 @@ function IndexRow({ entry }: { entry: IndexEntry }) {
         "border-l-2 border-l-transparent hover:border-l-accent"
       )}
     >
-      <span className="font-mono text-xs text-muted-foreground tabular-nums w-14 shrink-0 pt-1">
-        {entry.year}
-      </span>
+      {showYear && (
+        <span className="font-mono text-xs text-muted-foreground tabular-nums w-14 shrink-0 pt-1">
+          {entry.year}
+        </span>
+      )}
       <div className="flex-grow min-w-0">
         <div className="flex items-start justify-between gap-4">
           <span className="text-base leading-snug">

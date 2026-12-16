@@ -64,6 +64,25 @@ const config = {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        /* Scene layer, defined in globals.css. `brand` is the one that stays
+           orange in both themes; `accent` is a surface colour in dark mode. */
+        brand: "hsl(var(--brand))",
+        panel: "hsl(var(--panel))",
+        "ink-soft": "hsl(var(--ink-soft))",
+        inverse: {
+          DEFAULT: "hsl(var(--inverse))",
+          foreground: "hsl(var(--inverse-foreground))",
+        },
+      },
+      /* The homepage's type scales with the viewport instead of stepping at
+         breakpoints, so the steps live here as clamps rather than as a pile of
+         `sm:`/`lg:` variants at every call site. */
+      fontSize: {
+        name: ["clamp(4rem, 13vw, 11.5rem)", { lineHeight: "0.88", letterSpacing: "-0.035em" }],
+        scene: ["clamp(2.5rem, 5.4vw, 4.75rem)", { lineHeight: "1", letterSpacing: "-0.025em" }],
+        lane: ["clamp(1.75rem, 3.4vw, 2.875rem)", { lineHeight: "1.15", letterSpacing: "-0.015em" }],
+        hail: ["clamp(2.75rem, 7vw, 6rem)", { lineHeight: "1", letterSpacing: "-0.03em" }],
+        mailto: ["clamp(1rem, 2.2vw, 1.75rem)", { lineHeight: "1.2" }],
       },
       borderRadius: {
         lg: "var(--radius)",

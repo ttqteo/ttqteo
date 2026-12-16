@@ -42,3 +42,6 @@ next-env.d.ts
 # local dev server logs
 .next-server.log
 .next-server.err.log
+
+# agent scratch (brainstorm state, design canvases) - never committed
+.superpowers/

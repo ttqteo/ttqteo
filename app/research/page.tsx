@@ -5,9 +5,10 @@ import {
 import {
   RESEARCH_UPDATED,
   SELF,
+  brief,
   publications,
+  reviewLine,
   service,
-  underSubmission,
 } from "@/data/research";
 
 export const metadata = { title: "research" };
@@ -34,17 +35,21 @@ export default function ResearchPage() {
         </p>
       </header>
 
+      <section className="mb-12">
+        <SectionHeader title="In brief" />
+        <div className="border-t border-border/60 pt-6">
+          <p className="text-2xl leading-snug">{brief.question}</p>
+          <p className="mt-3 leading-relaxed text-muted-foreground">{brief.body}</p>
+          {reviewLine && (
+            <p className="mt-4 font-mono text-xs text-muted-foreground">{reviewLine}</p>
+          )}
+        </div>
+      </section>
+
       {publications.length > 0 && (
         <section className="mb-12">
           <SectionHeader title="Publications" />
           <PublicationList entries={publications} self={SELF} />
-        </section>
-      )}
-
-      {underSubmission.length > 0 && (
-        <section className="mb-12">
-          <SectionHeader title="Under submission" />
-          <PublicationList entries={underSubmission} self={SELF} />
         </section>
       )}
 

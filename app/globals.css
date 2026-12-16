@@ -43,6 +43,25 @@
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
     --sidebar-ring: 217.2 91.2% 59.8%;
+
+    /* ── Scene layer ──────────────────────────────────────────────────────
+       The homepage is built from full-bleed scenes rather than the reading
+       column the rest of the site uses, and it needs four things the shadcn
+       token set does not give it.
+
+       `--brand` is the burnt orange that has to stay orange in BOTH themes.
+       `--accent` cannot do this job: in `.dark` it flips to a near-black
+       surface colour (see the override further down this file), so a label
+       painted with it would vanish on a dark page.
+       `--panel` is the quiet surface behind a project's stack list.
+       `--ink-soft` is body copy inside a scene: a step darker than
+       `--muted-foreground`, which stays for the mono meta lines.
+       `--inverse` is the contact footer, which flips against the page. */
+    --brand: 14 62% 38%;
+    --panel: 24 13% 94%;
+    --ink-soft: 23 13% 32%;
+    --inverse: 0 0% 11%;
+    --inverse-foreground: 0 0% 98%;
   }
 
   .dark {
@@ -78,6 +97,16 @@
     --sidebar-accent-foreground: 240 4.8% 95.9%;
     --sidebar-border: 240 3.7% 15.9%;
     --sidebar-ring: 217.2 91.2% 59.8%;
+
+    /* Scene layer, dark. `--brand` is the same lifted orange the prose links
+       use below, so one accent runs through the whole dark page. The contact
+       footer cannot invert to white here — it drops a step below the page
+       instead, which still reads as a separate surface. */
+    --brand: 20 90% 70%;
+    --panel: 0 0% 14%;
+    --ink-soft: 0 0% 72%;
+    --inverse: 0 0% 7%;
+    --inverse-foreground: 0 0% 95%;
   }
 }
 
@@ -817,4 +846,48 @@ html:not([data-reader-hydrated="1"]) .blog-toc-panel {
 .dark .prose :where(code):not(:where(pre code, [class~="not-prose"], [class~="not-prose"] *)) {
   background-color: rgb(255 255 255 / 0.13);
   border-color: rgb(255 255 255 / 0.17);
+}
+
+/* ── Homepage scenes ────────────────────────────────────────────────────────
+   The homepage is not a reading page: it is full-bleed, it carries its own
+   thin sticky bar, and its last scene is the contact footer. So it steps out
+   of the shell's reading container and hides the shared navbar and footer.
+
+   Done here with `:has()` rather than by branching in the layout, because
+   <Navbar> is deliberately a static server component — making it a client
+   component just to read the pathname would cost the whole shell its
+   prerender (see the comment on `.site-navbar`). */
+body:has(.home-scenes) .site-navbar,
+body:has(.home-scenes) .site-footer {
+  display: none;
+}
+body:has(.home-scenes) main {
+  width: 100%;
+  max-width: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Reveal on scroll. The hidden state is real CSS, so a scene cannot flash in
+   before the observer attaches; the <noscript> block on the page puts it back
+   for anyone without JS, and Reveal itself falls back to showing everything
+   when IntersectionObserver is missing. */
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 620ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 620ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .reveal.is-in {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
