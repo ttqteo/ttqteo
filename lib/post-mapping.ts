@@ -1,3 +1,4 @@
+import { bareDateParts } from "@/lib/display-date";
 import type { BlogMdxFrontmatter } from "@/lib/markdown";
 import type { PostType, UnifiedPost } from "@/lib/posts";
 import { stringToDate } from "@/lib/utils";
@@ -22,13 +23,28 @@ export const normalizeType = (t: unknown): PostType => {
 };
 
 /**
+ * A frontmatter date as an ISO timestamp. A bare date (`2025-05-31`, or the
+ * legacy `31-05-2025`) names a calendar day, so it becomes UTC midnight of those
+ * digits: the lists read every timestamp in UTC, and local midnight would show
+ * the day before on a machine east of UTC. A value with a time is an instant and
+ * keeps `stringToDate`.
+ */
+function frontmatterIso(value: string): string {
+  const bare = bareDateParts(value);
+  if (bare) {
+    return new Date(Date.UTC(bare.year, bare.month - 1, bare.day)).toISOString();
+  }
+  return stringToDate(value).toISOString();
+}
+
+/**
  * Frontmatter → listing row. Kept free of the Supabase clients in `lib/posts`
  * so it stays a pure, testable mapping.
  */
 export function toUnifiedMdxPost(
   blog: BlogMdxFrontmatter & { slug: string },
 ): UnifiedPost {
-  const createdIso = stringToDate(blog.date).toISOString();
+  const createdIso = frontmatterIso(blog.date);
   const updated = blog.updated?.trim();
   // An empty `description:` in frontmatter is "not written yet", not a subtitle.
   const description = blog.description?.trim() || undefined;
@@ -42,7 +58,7 @@ export function toUnifiedMdxPost(
     isPublished: !!blog.isPublished,
     source: "mdx",
     createdAt: createdIso,
-    updatedAt: updated ? stringToDate(updated).toISOString() : createdIso,
+    updatedAt: updated ? frontmatterIso(updated) : createdIso,
     deletedAt: null,
     tags: blog.tags,
   };

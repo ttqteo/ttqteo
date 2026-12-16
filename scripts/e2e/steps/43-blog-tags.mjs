@@ -88,6 +88,16 @@ export const steps = [
         "25 Nov 2026E2E field note",
         "a blog row holds the date and the title and nothing else",
       );
+
+      // An MDX post keeps the calendar day of its frontmatter date on any
+      // machine: `2025-05-31` reads `31 May 2025`, not the day before it, which
+      // is what a local-midnight timestamp gave east of UTC.
+      const mdxRow = inYear(page, 2025).getByRole("link", { name: /Áp lực thời đại AI/ });
+      assert.equal(
+        await mdxRow.textContent(),
+        "31 May 2025Áp lực thời đại AI",
+        "the row of an MDX post dated 2025-05-31 reads 31 May 2025",
+      );
     },
   },
 
