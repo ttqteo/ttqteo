@@ -2,21 +2,13 @@
 
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import StarterKit from "@tiptap/starter-kit";
-import Link from "@tiptap/extension-link";
-import Underline from "@tiptap/extension-underline";
-import Image from "@tiptap/extension-image";
-import { CodeBlockWithLanguage } from "./extensions/code-block-language";
-import { LinkCard } from "./extensions/link-card";
-import { Callout } from "./extensions/callout";
-import { PrivateNote } from "./extensions/private-note";
+import { postExtensions } from "./extensions/post-extensions";
 import { SlashCommand } from "./extensions/slash-command";
 import { CodeAutoPairs } from "./extensions/code-auto-pairs";
 import { CodeIndent } from "./extensions/code-indent";
 import { CodeHighlighting } from "./extensions/code-highlighting";
 import { ListNesting, indentList } from "./extensions/list-nesting";
 import { SmartArrows } from "./extensions/smart-arrows";
-import { EditorTable } from "./extensions/table";
 import {
   ImageUpload,
   imageFilesFrom,
@@ -209,37 +201,11 @@ export function SimpleEditor({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({
-        heading: {
-          levels: [1, 2, 3],
-        },
-        link: false,
-        underline: false,
-        // Replaced below by the same node plus a language picker.
-        codeBlock: false,
-      }),
-      CodeBlockWithLanguage,
-      Link.configure({
-        openOnClick: false,
-        autolink: true,
-        HTMLAttributes: {
-          class:
-            "underline underline-offset-2 cursor-pointer",
-          rel: "noopener noreferrer",
-          target: "_blank",
-        },
-      }),
-      Underline,
-      Image.configure({
-        HTMLAttributes: {
-          class: "rounded-lg border my-4",
-        },
-      }),
+      // What a post can hold lives in one list, shared with the tests of the
+      // Markdown converter. Only the extensions that change behaviour are added
+      // here.
+      ...postExtensions,
       ImageUpload,
-      LinkCard,
-      Callout,
-      PrivateNote,
-      EditorTable,
       SlashCommand,
       CodeAutoPairs,
       CodeIndent,
