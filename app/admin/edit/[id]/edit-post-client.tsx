@@ -8,11 +8,13 @@ import { GUIDE_SERIES, hasTag } from "@/lib/guides";
 import {
   clearEditorDraft,
   draftDiffersFrom,
+  draftIsFromVersion,
   readEditorDraft,
   saveEditorDraft,
   type EditorDraft,
   type EditorDraftBody,
 } from "@/lib/editor-draft";
+import { createPostSaver } from "@/lib/post-saver";
 import {
   DEFAULT_EDITOR_PREFS,
   readEditorPrefs,
@@ -144,7 +146,16 @@ interface PostData {
   tags?: string;
   guide_section?: string | null;
   guide_order?: number | null;
+  /** The version of the post, as the string the database sent (see lib/post-saver.ts). */
+  updated_at?: string;
 }
+
+/**
+ * What the tab edits in place. Whether the post is published is held apart, in
+ * `published`: it changes only when a button save lands, and autosave never
+ * sends it.
+ */
+type PostFields = Pick<PostData, "title" | "slug" | "description" | "content" | "tags">;
 
 /** How long the editor sits still before a draft is written. */
 const AUTOSAVE_MS = 5000;
@@ -297,14 +308,39 @@ export default function EditPostClient({
     GUIDE_SERIES.find((s) => hasTag({ tags: initialData?.tags }, s.tag))?.tag ??
       "",
   );
-  const [post, setPost] = useState<PostData>({
+  const [post, setPost] = useState<PostFields>({
     title: initialData?.title || "",
     slug: initialData?.slug || "",
     description: initialData?.description || "",
     content: initialData?.content || "",
-    is_published: initialData?.is_published || false,
     tags: initialData?.tags || "",
   });
+  // The published state the server holds, as far as this tab knows. It starts
+  // from the page and then follows only the button saves that landed: after
+  // Publish on a draft the tab acts as it does for a live post, so a later
+  // autosave cannot run as if the post were still a draft.
+  const [published, setPublished] = useState(initialData?.is_published ?? false);
+
+  // Every save of this tab goes through one saver, which holds the version and
+  // takes a new one only from a good answer. Built once: new props carrying a
+  // newer version (a `router.refresh()`) must not change what is sent while
+  // the text on screen is still the old one.
+  const [saver] = useState(() =>
+    createPostSaver({
+      postId: initialData?.id ?? null,
+      version: initialData?.updated_at ?? null,
+    }),
+  );
+  // Set after a 409: the post has another version than this tab's, so nothing
+  // more goes to the server from here until the page is reloaded.
+  const [conflict, setConflict] = useState(false);
+  // Set after a draft written on another version was restored: the text is the
+  // author's, but no autosave may send it. `version` is the one the text was
+  // written on, which later local drafts keep, so a reload still knows.
+  const [held, setHeld] = useState<{ version: string | null } | null>(null);
+  // The reload button of the conflict notice sets this: the text is in the
+  // local draft, so the browser's leave prompt would protect nothing.
+  const skipLeavePromptRef = useRef(false);
 
   const postId = initialData?.id ?? null;
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -452,10 +488,11 @@ export default function EditPostClient({
     previousModeRef.current = mode;
   }, [mode]);
 
+  // The post without `is_published`: autosave sends it as it is, so it can
+  // never publish or unpublish anything, and the buttons add the state they mean.
   const buildPayload = useCallback(
-    (publish: boolean) => ({
+    () => ({
       ...post,
-      is_published: publish,
       type,
       tags:
         type === "guide" && seriesTag && !hasTag({ tags: post.tags }, seriesTag)
@@ -473,12 +510,16 @@ export default function EditPostClient({
   // the stored copy while the offer stands — whatever is typed next still has
   // to survive a reload.
   const [recoverable, setRecoverable] = useState<EditorDraft | null>(null);
+  // The draft was written on another version than the one this tab loaded, so
+  // the text on the server is newer than the draft.
+  const [serverNewer, setServerNewer] = useState(false);
   useEffect(() => {
     const stored = readEditorDraft(postId);
     if (stored && draftDiffersFrom(stored, baselineRef.current)) {
       setRecoverable(stored);
+      setServerNewer(!draftIsFromVersion(stored, saver.version));
     }
-  }, [postId]);
+  }, [postId, saver]);
 
   const restoreDraft = () => {
     if (!recoverable) return;
@@ -490,6 +531,9 @@ export default function EditPostClient({
       tags: recoverable.tags,
       slug: recoverable.slug || prev.slug,
     }));
+    // Text from another version may be older than what is on the server, so
+    // nothing of it is sent until the author presses a save button.
+    if (serverNewer) setHeld({ version: recoverable.updatedAt ?? null });
     setRecoverable(null);
   };
 
@@ -502,7 +546,9 @@ export default function EditPostClient({
   // written for every post; the server write is deliberately narrower. A post
   // that is already published is never saved without pressing the button — a
   // stray keystroke must not edit what readers are looking at — and a post with
-  // no id yet is left alone so half-typed thoughts do not create rows.
+  // no id yet is left alone so half-typed thoughts do not create rows. The
+  // same holds for text restored from a draft of another version, until a save
+  // button is pressed, and for every post after a 409.
   useEffect(() => {
     const body: EditorDraftBody = {
       title: post.title,
@@ -515,34 +561,50 @@ export default function EditPostClient({
     setDirtyVsServer(differs);
     if (!differs) return;
 
+    // The version the text in the local draft is written on: the one of this
+    // tab, or, for restored text, the one the restored draft came from, so that
+    // a reload still sees that the server text is newer.
+    // Read when the draft is written, not now: a save may land in between.
+    const draftVersion = () => (held ? held.version : saver.version);
+
+    if (conflict) {
+      // The server has another version than this tab. Nothing is sent, and the
+      // text goes to the local draft on every change with no wait: it is all
+      // that holds it, and there is nothing to batch.
+      saveEditorDraft(postId, body, Date.now(), draftVersion());
+      setSaveState("error");
+      return;
+    }
+
     setSaveState("dirty");
-    const payload = buildPayload(false);
+    const payload = buildPayload();
 
     const timer = window.setTimeout(async () => {
       if (loadingActionRef.current) return;
-      saveEditorDraft(postId, body);
+      saveEditorDraft(postId, body, Date.now(), draftVersion());
 
-      if (isNew || !postId || post.is_published) {
+      if (isNew || !postId || published || held) {
         setLastSaved(new Date());
-        setSaveState("saved");
+        // Held text is not saved on the server, and the status says so.
+        setSaveState(held ? "dirty" : "saved");
         return;
       }
 
       setSaveState("saving");
-      try {
-        const res = await fetch(`/api/posts/${postId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const result = await saver.save(payload);
+      if (result.ok) {
         baselineRef.current = body;
         setDirtyVsServer(false);
         // The server now holds it, so the local copy has nothing left to rescue.
         clearEditorDraft(postId);
         setLastSaved(new Date());
         setSaveState("saved");
-      } catch {
+      } else if (result.conflict) {
+        // The text stays in the local draft written above; the effect runs again
+        // with `conflict` set and keeps it up to date.
+        setConflict(true);
+        setSaveState("error");
+      } else {
         // Keep the local snapshot: a failed autosave is exactly when it matters.
         setSaveState("error");
       }
@@ -555,7 +617,10 @@ export default function EditPostClient({
     post.content,
     post.tags,
     post.slug,
-    post.is_published,
+    published,
+    conflict,
+    held,
+    saver,
     postId,
     isNew,
     buildPayload,
@@ -571,6 +636,9 @@ export default function EditPostClient({
   useEffect(() => {
     if (!dirtyVsServer) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      // The reload button of the conflict notice: the text is in the local
+      // draft, so there is nothing for the browser's prompt to protect.
+      if (skipLeavePromptRef.current) return;
       event.preventDefault();
       // Older browsers need returnValue set before they show the prompt.
       event.returnValue = "";
@@ -680,11 +748,10 @@ export default function EditPostClient({
     }
   };
 
-  // Id của bài vừa tạo từ chính trang này. `isNew` còn là true tới khi
-  // router.replace bên dưới xong, và một lần lưu lọt vào khoảng đó (Ctrl+S bấm
-  // hai lần là chuyện thường) sẽ tạo bài thêm lần nữa.
-  const createdIdRef = useRef<string | null>(null);
-
+  // Lưu bằng nút. Bài vừa tạo từ chính trang này thì `saver` giữ id của nó:
+  // `isNew` còn là true tới khi router.replace bên dưới xong, và một lần lưu lọt
+  // vào khoảng đó (Ctrl+S bấm hai lần là chuyện thường) phải là PUT, không tạo
+  // bài thêm lần nữa.
   const handleSave = async (
     publish: boolean,
     action: string,
@@ -692,14 +759,9 @@ export default function EditPostClient({
   ) => {
     setLoadingAction(action);
     try {
-      const id = initialData?.id ?? createdIdRef.current;
-      const res = await fetch(id ? `/api/posts/${id}` : "/api/posts", {
-        method: id ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildPayload(publish)),
-      });
+      const result = await saver.save({ ...buildPayload(), is_published: publish });
 
-      if (res.ok) {
+      if (result.ok) {
         baselineRef.current = {
           title: post.title,
           description: post.description,
@@ -709,6 +771,10 @@ export default function EditPostClient({
         };
         clearEditorDraft(postId);
         setRecoverable(null);
+        // A press of a save button is the author's say: it ends the wait of
+        // restored text, and the tab now holds the state it just saved.
+        setHeld(null);
+        setPublished(publish);
         setSaveState("saved");
         setDirtyVsServer(false);
         // Saving a draft is usually the moment you want to see how it reads,
@@ -724,15 +790,10 @@ export default function EditPostClient({
           router.push(leaveTo);
           return;
         }
-        if (!id) {
+        if (result.created) {
           // After creating a new post we want the URL to match the new id so
           // subsequent saves use PUT, but keep the user in the editor.
-          const saved = await res.json().catch(() => null);
-          const newId = saved?.id as string | undefined;
-          if (newId) {
-            createdIdRef.current = newId;
-            router.replace(`/admin/edit/${newId}`);
-          }
+          router.replace(`/admin/edit/${result.post.id}`);
         } else if (!isNew) {
           // Refresh server data (drafts list, lastSaved etc.) without leaving.
           // Not while the replace above is still landing: that brings fresh
@@ -741,12 +802,18 @@ export default function EditPostClient({
         }
         setLastSaved(new Date());
       } else {
-        const err = await res.json().catch(() => ({}));
-        toast.error(
-          err.error || err.message || `Failed to save (${res.status})`,
-        );
+        if (result.conflict) {
+          // The post changed elsewhere. The dialog of "save and leave" closes
+          // and the tab stays on the page, where the notice says why.
+          setConflict(true);
+          setSaveState("error");
+          setPendingHref(null);
+        }
+        toast.error(result.message);
       }
     } catch (e) {
+      // `saver.save` reports its failures as results. This is what is left: the
+      // routing after a good save.
       toast.error(e instanceof Error ? e.message : "Failed to save");
     } finally {
       setLoadingAction(null);
@@ -757,11 +824,14 @@ export default function EditPostClient({
   // post saves as published: routing it through the draft path would quietly
   // unpublish it.
   const saveInPlace = (options?: SaveOptions) =>
-    handleSave(
-      post.is_published,
-      post.is_published ? "save" : "save-draft",
-      options,
-    );
+    handleSave(published, published ? "save" : "save-draft", options);
+
+  // The reload button of the conflict notice. The typed text is already in the
+  // local draft, and the restore banner offers it again once the page is back.
+  const reloadAfterConflict = () => {
+    skipLeavePromptRef.current = true;
+    window.location.reload();
+  };
 
   // Ctrl/Cmd+S. Listener chỉ gắn một lần, còn `saveInPlace` mới ở mỗi lần
   // render và mang theo bài đang soạn, nên đi qua ref.
@@ -823,16 +893,28 @@ export default function EditPostClient({
         })
       : "";
 
-  const saveStatusLabel =
-    saveState === "saving"
-      ? "đang lưu…"
-      : saveState === "dirty"
-        ? "chưa lưu"
-        : saveState === "error"
-          ? "lưu server lỗi, đã giữ bản nháp trong máy"
-          : `${isNew || post.is_published ? "nháp trong máy" : "đã lưu"}${
-              lastSaved ? ` ${lastSaved.toLocaleTimeString("vi-VN")}` : ""
-            }`;
+  // Two states have a sentence of their own, which the header also shows in
+  // short: the post changed elsewhere, and restored text waiting for a press of
+  // a save button. In both the text is only in this browser.
+  const saveStatusNote = conflict
+    ? "đã đổi ở nơi khác"
+    : held
+      ? "chờ bấm Lưu"
+      : "";
+
+  const saveStatusLabel = conflict
+    ? "bài đã được sửa ở nơi khác nên không lưu lên server nữa, bản đang gõ được giữ trong máy"
+    : held
+      ? "chờ bạn bấm nút lưu: bản khôi phục mới chỉ nằm trong máy, chưa gửi lên server"
+      : saveState === "saving"
+        ? "đang lưu…"
+        : saveState === "dirty"
+          ? "chưa lưu"
+          : saveState === "error"
+            ? "lưu server lỗi, đã giữ bản nháp trong máy"
+            : `${isNew || published ? "nháp trong máy" : "đã lưu"}${
+                lastSaved ? ` ${lastSaved.toLocaleTimeString("vi-VN")}` : ""
+              }`;
 
   const nothingToCopy = !post.title.trim() && !post.content.trim();
 
@@ -893,6 +975,11 @@ export default function EditPostClient({
                   <span className="hidden md:inline tabular-nums">
                     {saveStatusClock}
                   </span>
+                )}
+                {/* The exception: these two say in a few words why the dot is
+                    not green, since nothing else on the header does. */}
+                {saveStatusNote && (
+                  <span className="hidden md:inline">{saveStatusNote}</span>
                 )}
               </div>
             )}
@@ -1016,7 +1103,7 @@ export default function EditPostClient({
               </AlertDialogContent>
             </AlertDialog>
 
-            {post.is_published ? (
+            {published ? (
               <>
                 <Button
                   variant="outline"
@@ -1091,7 +1178,7 @@ export default function EditPostClient({
           <AlertDialogHeader>
             <AlertDialogTitle>Rời khỏi trang?</AlertDialogTitle>
             <AlertDialogDescription>
-              {post.is_published
+              {published
                 ? "Bài đã đăng, nên thay đổi mới chỉ nằm trong máy chứ chưa lên server."
                 : "Có thay đổi chưa lưu lên server."}{" "}
               Bản nháp trong máy vẫn được giữ và sẽ được mời khôi phục khi bạn mở
@@ -1126,7 +1213,7 @@ export default function EditPostClient({
               {loadingAction ? (
                 <Loader2Icon className="w-4 h-4 animate-spin mr-2" />
               ) : null}
-              {post.is_published ? "Lưu rồi thoát" : "Lưu nháp rồi thoát"}
+              {published ? "Lưu rồi thoát" : "Lưu nháp rồi thoát"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1304,24 +1391,56 @@ export default function EditPostClient({
                 ),
           )}
         >
-          {/* Unsaved-draft recovery */}
-          {recoverable && (
-            <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          {/* The post changed elsewhere. In the place of the recovery banner:
+              what the author typed is in the local draft, and the banner offers
+              it once the page is reloaded. */}
+          {conflict ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+            >
               <span className="flex-1 min-w-[200px]">
-                Có bản nháp chưa lưu từ{" "}
-                <span className="font-mono">
-                  {new Date(recoverable.savedAt).toLocaleString("vi-VN")}
-                </span>
-                .
+                Bài viết đã được sửa ở nơi khác (bởi Claude hoặc ở tab khác), nên
+                tab này không lưu lên server nữa. Phần bạn đang gõ được giữ trong
+                máy, và sẽ được mời khôi phục sau khi tải lại.
               </span>
-              <Button type="button" size="sm" variant="outline" onClick={restoreDraft}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={reloadAfterConflict}
+              >
                 <RotateCcwIcon className="w-3.5 h-3.5 mr-1.5" />
-                Khôi phục
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={discardDraft}>
-                Bỏ qua
+                Tải lại trang
               </Button>
             </div>
+          ) : (
+            /* Unsaved-draft recovery */
+            recoverable && (
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+                <span className="flex-1 min-w-[200px]">
+                  {serverNewer && (
+                    <>
+                      <strong>Bản trên server mới hơn bản nháp này.</strong>{" "}
+                    </>
+                  )}
+                  Có bản nháp chưa lưu từ{" "}
+                  <span className="font-mono">
+                    {new Date(recoverable.savedAt).toLocaleString("vi-VN")}
+                  </span>
+                  .
+                  {serverNewer &&
+                    " Khôi phục xong, bản nháp chỉ nằm trong máy cho tới khi bạn bấm nút lưu."}
+                </span>
+                <Button type="button" size="sm" variant="outline" onClick={restoreDraft}>
+                  <RotateCcwIcon className="w-3.5 h-3.5 mr-1.5" />
+                  Khôi phục
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={discardDraft}>
+                  Bỏ qua
+                </Button>
+              </div>
+            )
           )}
 
           {mode === "preview" && (

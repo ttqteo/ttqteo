@@ -15,7 +15,15 @@ export type EditorDraftBody = {
   slug: string;
 };
 
-export type EditorDraft = EditorDraftBody & { savedAt: number };
+export type EditorDraft = EditorDraftBody & {
+  savedAt: number;
+  /**
+   * The `updated_at` of the post that the text was written on, as the string
+   * the server sent. A draft from before this field existed has none, and
+   * counts as written on another version (see `draftIsFromVersion`).
+   */
+  updatedAt?: string;
+};
 
 const PREFIX = "ttqteo:editor-draft:";
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -36,12 +44,17 @@ export function saveEditorDraft(
   postId: string | null | undefined,
   body: EditorDraftBody,
   now: number = Date.now(),
+  updatedAt?: string | null,
 ): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(
       draftKey(postId),
-      JSON.stringify({ ...body, savedAt: now }),
+      JSON.stringify({
+        ...body,
+        savedAt: now,
+        ...(typeof updatedAt === "string" && updatedAt !== "" ? { updatedAt } : {}),
+      }),
     );
   } catch {
     // Quota or a browser with storage blocked. Autosave is best-effort; the
@@ -80,6 +93,9 @@ export function readEditorDraft(
       tags: parsed.tags ?? "",
       slug: parsed.slug ?? "",
       savedAt: parsed.savedAt,
+      ...(typeof parsed.updatedAt === "string" && parsed.updatedAt !== ""
+        ? { updatedAt: parsed.updatedAt }
+        : {}),
     };
   } catch {
     safeRemove(key);
@@ -90,6 +106,17 @@ export function readEditorDraft(
 export function clearEditorDraft(postId: string | null | undefined): void {
   if (typeof window === "undefined") return;
   safeRemove(draftKey(postId));
+}
+
+/**
+ * Whether the draft was written on `version`, the `updated_at` the tab holds.
+ * When it was not, the server text is newer than the draft. Compared as plain
+ * strings, as the server sent them. A draft without a version was written
+ * before the field existed, so it is on another version, except for a new post,
+ * which has no version on either side.
+ */
+export function draftIsFromVersion(draft: EditorDraft, version: string | null): boolean {
+  return (draft.updatedAt ?? null) === version;
 }
 
 /**

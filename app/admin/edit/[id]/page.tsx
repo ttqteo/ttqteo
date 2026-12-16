@@ -74,6 +74,9 @@ export default async function EditPostPage({ params, searchParams }: PageProps) 
         tags: post.tags || "",
         guide_section: post.guide_section ?? null,
         guide_order: post.guide_order != null ? Number(post.guide_order) : null,
+        // The version, as the string the database sent: it has microseconds,
+        // and a trip through `Date` would cut them and never match on save.
+        updated_at: post.updated_at,
       }}
     />
   );
