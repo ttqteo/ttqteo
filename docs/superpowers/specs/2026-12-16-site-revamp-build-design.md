@@ -219,7 +219,9 @@ Settled by the builder in the autonomous run, each with its reason.
 - **One date helper.** `lib/display-date.ts` exports `displayDate(value)`, which gives home's `20 Oct 2026`: an ISO
   timestamp reads in UTC (what home does today), and a bare date (`2025-05-31`, or the legacy `31-05-2025`) is read
   from its digits without `Date`, so it shows that calendar day on any machine. Home's own `formatDate` in
-  `app/page.tsx` is replaced by it, with the same output.
+  `app/page.tsx` is replaced by it, with the same output. An MDX post's bare frontmatter date becomes UTC midnight of
+  its own digits in the listings (`toUnifiedMdxPost`, through the same `bareDateParts`), so lists and year headings show
+  the day the post page shows wherever the site is built.
 - **Newsreader loads its `vietnamese` subset** next to `latin` (`app/layout.tsx`). Without it the 64 px serif titles
   draw Vietnamese letters from the Georgia fallback, letter by letter. Latin glyphs do not change, so home looks the
   same; Vietnamese titles anywhere in serif (home's Written rows, the editor's serif text) now draw in Newsreader.
@@ -280,6 +282,10 @@ Settled by the builder in the autonomous run, each with its reason.
   wrote them as page copy, and the spec keeps subtitles. Every other piece of interface text on the in-scope pages is
   English: `posts`, `all tags`, `updated`, `chapters`, `coming soon`, `No chapters yet.`, `No posts tagged <tag>.`,
   `No tagged posts yet.`, `Filter by tag`, `Related posts from the blog.`
+- **The toasts the root layout shows every visitor are English too:** the reader's resume toast (`Reading`,
+  `Continue from ...`, `Close`) and the new-version toast (`A new version is available`, `Reload to use it.`, `Reload`).
+  The new-version toast is one component for the whole site, so `/admin` shows it in English as well. The admin-only
+  writer toast keeps its Vietnamese text.
 - **`/lab` keeps its title text** (`Lab & Research`); `/projects` gets a count (`<n> projects`); research keeps its
   `last updated` line under the subtitle. Their content below the title does not change.
 - **About:** the intro in serif, the Currently block as a mono label and lines, Education rows (mono years on the
@@ -294,7 +300,11 @@ Settled by the builder in the autonomous run, each with its reason.
   fake Supabase gains rows that exist from the build on: two `system-design` chapters (`E2E chapter: caching`,
   `E2E chapter: queues`) and one field note (`E2E field note`), so the hub, a chapter page and a series tag have
   something to show; and 18 older published articles dated in 2024 (`E2E archive post 01` to `18`), so `/blog` has a
-  second page. They are older than every post home shows, so home's Written rows do not pick them up.
+  second page. They are older than every post home shows, so home's Written rows do not pick them up. The second page
+  also counts the published MDX posts in `contents/blogs` (4 today) and needs at least two of them.
+- **The runner installs its own `node_modules` when the project's is a link to a folder outside it** (an engine worktree
+  on another drive), because Turbopack cannot build through such a link. It removes the link only, never its target. A
+  step that opens a series hub after a write sets `freshSite`, which restarts the site first.
 - **Every visual state gets a step where a browser can reach it:** the empty filter (`/blog?tag=nope`), the empty hub
   (`/series/java-core`, which has no chapters in the fake), `coming soon` on `/series`, and paging. `/blog`'s own
   loading state cannot be reached in a browser: the page is static, prerendered at build and prefetched whole by every
@@ -303,8 +313,8 @@ Settled by the builder in the autonomous run, each with its reason.
   the whole page before it answers a first visit and the skeleton never reaches a browser. A unit render covers it
   (`tests/components/reader-article-skeleton.test.tsx`).
 - **Focus mode** is checked by sending its shortcut (`keydown` `f` with Ctrl and Shift, the event
-  `components/contexts/focus-mode-context.tsx` listens for) on a public page as the admin: the admin toolbar, the site
-  bar and the footer all hide.
+  `components/contexts/focus-mode-context.tsx` listens for) on a public page, as the admin (the admin toolbar and the
+  site bar hide) and logged out (the site bar and the footer hide; the admin never sees the footer).
 - **Home unchanged** is checked twice: unit tests that compare the rendered markup of the refactored home pieces with
   the markup from before the change, and home screenshots in the scenario.
 
