@@ -9,34 +9,10 @@ import { SceneBar } from "@/components/portfolio/scenes/SceneBar";
 import { WrittenScene } from "@/components/portfolio/scenes/WrittenScene";
 import { getFeaturedProjectIndex, getProjectIndex } from "@/data/projects";
 import { publications } from "@/data/research";
+import { displayDate } from "@/lib/display-date";
 import { getPublishedPosts } from "@/lib/posts";
 
 export const revalidate = 300;
-
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-/**
- * "11 Jan 2026". Written out rather than left to `toLocaleDateString`, whose
- * result depends on the runtime's locale data — this page is prerendered, so
- * the build machine would otherwise decide how dates read in production.
- */
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-}
 
 /**
  * The homepage is a sequence of full-bleed scenes, not a reading column: the
@@ -56,7 +32,7 @@ export default async function Home() {
 
   const articles = posts.filter((p) => p.type === "article");
   const written = articles.slice(0, 3).map((p) => ({
-    date: formatDate(p.createdAt),
+    date: displayDate(p.createdAt),
     title: p.title,
     href: `/blog/${p.slug}`,
   }));

@@ -1,17 +1,25 @@
 import { ReaderArticle, type ReaderToc } from "@/components/reader-article";
 import { PostBody } from "@/components/post-body";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Author, getAllBlogStaticPaths, getBlogForSlug, getBlogTocs } from "@/lib/markdown";
+import {
+  getAllBlogStaticPaths,
+  getBlogForSlug,
+  getBlogReadMinutes,
+  getBlogTocs,
+} from "@/lib/markdown";
 import {
   getPublishedSupabasePosts,
   getPublishedSupabasePostBySlug,
 } from "@/lib/posts";
+import {
+  blogMetaItems,
+  databasePostUpdatedAt,
+  mdxPostUpdatedAt,
+} from "@/lib/post-meta";
+import { readMinutes } from "@/lib/read-time";
 import { injectHeadingIds, tocFromHtml } from "@/lib/toc";
-import { formatDate } from "@/lib/utils";
 import { GUIDE_SERIES, hasTag } from "@/lib/guides";
 import { parseTags } from "@/lib/tags";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdminEditButton } from "./admin-edit-button";
 
@@ -69,9 +77,10 @@ export default async function BlogPage(props: PageProps) {
   const mdxRes = await getBlogForSlug(slug);
 
   let title: string;
-  let dateLabel: string;
-  let updatedLabel: string | null = null;
-  let authors: Author[] = [];
+  let description: string | null = null;
+  let date: string;
+  let updatedAt: string | null = null;
+  let minutes: number;
   let cover: string | null = null;
   let tags: string[] = [];
   let tocs: ReaderToc[] = [];
@@ -79,16 +88,16 @@ export default async function BlogPage(props: PageProps) {
 
   if (mdxRes) {
     title = mdxRes.frontmatter.title;
-    dateLabel = formatDate(mdxRes.frontmatter.date);
-    authors = mdxRes.frontmatter.authors || [];
+    description = mdxRes.frontmatter.description || null;
+    date = mdxRes.frontmatter.date;
     cover = mdxRes.frontmatter.cover || null;
     tags = parseTags(mdxRes.frontmatter.tags);
     tocs = await getBlogTocs(slug);
     body = <PostBody>{mdxRes.content}</PostBody>;
+    minutes = (await getBlogReadMinutes(slug)) ?? 1;
 
     // Declared in frontmatter, not inferred from git: see `BlogMdxFrontmatter`.
-    const declaredUpdate = mdxRes.frontmatter.updated?.trim();
-    if (declaredUpdate) updatedLabel = formatDate(declaredUpdate);
+    updatedAt = mdxPostUpdatedAt(mdxRes.frontmatter.updated);
   } else {
     const dbPost = await getPublishedSupabasePostBySlug(slug);
     // Guide chapters have one canonical URL under their series hub.
@@ -103,16 +112,11 @@ export default async function BlogPage(props: PageProps) {
       notFound();
     }
     title = dbPost.title;
-    dateLabel = formatDate(dbPost.createdAt);
+    description = dbPost.description || null;
+    date = dbPost.createdAt;
     tags = parseTags(dbPost.tags);
-    const DAY = 24 * 60 * 60 * 1000;
-    if (
-      new Date(dbPost.updatedAt).getTime() -
-        new Date(dbPost.createdAt).getTime() >=
-      DAY
-    ) {
-      updatedLabel = formatDate(dbPost.updatedAt);
-    }
+    updatedAt = databasePostUpdatedAt(dbPost.createdAt, dbPost.updatedAt);
+    minutes = readMinutes(dbPost.content);
     const html = injectHeadingIds(dbPost.content);
     tocs = tocFromHtml(html);
     body = <PostBody html={html} />;
@@ -123,20 +127,12 @@ export default async function BlogPage(props: PageProps) {
       slug={slug}
       title={title}
       backHref="/blog"
-      backLabel="back to blog"
+      backLabel="blog"
       headerAction={<AdminEditButton slug={slug} />}
+      description={description}
+      metaItems={blogMetaItems({ date, updatedAt, minutes })}
       tags={tags}
       tocs={tocs}
-      meta={
-        <>
-          <Authors authors={authors} date={dateLabel} />
-          {updatedLabel && (
-            <div className="text-xs font-mono text-muted-foreground">
-              Cập nhật ngày {updatedLabel}
-            </div>
-          )}
-        </>
-      }
     >
       {cover && (
         <div className="w-full mb-7">
@@ -151,52 +147,5 @@ export default async function BlogPage(props: PageProps) {
       )}
       {body}
     </ReaderArticle>
-  );
-}
-
-function Authors({
-  authors,
-  date,
-}: {
-  authors: Author[];
-  date: string;
-}) {
-  // Handle case where authors might be undefined or empty
-  if (!authors || authors.length === 0) {
-    return (
-      <div className="text-sm text-muted-foreground">
-        Xuất bản ngày {date}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-8 flex-wrap justify-between">
-      {authors.map((author) => {
-        return (
-          <Link
-            href={author.handleUrl}
-            className="flex items-center gap-2"
-            key={author.username}
-          >
-            <Avatar className="w-10 h-10">
-              <AvatarImage src={author.avatar} />
-              <AvatarFallback>
-                {author.username.slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <div className="">
-              <p className="flex items-center gap-1 text-sm font-medium">
-                {author.username}
-                <span className="font-code text-[13px] italic text-muted-foreground">
-                  @{author.handle}
-                </span>
-              </p>
-              <p className="text-muted-foreground text-sm">Xuất bản ngày {date}</p>
-            </div>
-          </Link>
-        );
-      })}
-    </div>
   );
 }

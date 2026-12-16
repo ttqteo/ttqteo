@@ -15,7 +15,9 @@ import { Inter, Newsreader } from "next/font/google";
 import "./globals.css";
 
 const newsreader = Newsreader({
-  subsets: ["latin"],
+  // The 64px post titles are often Vietnamese: without this subset their
+  // letters are drawn one by one from the Georgia fallback.
+  subsets: ["latin", "vietnamese"],
   // 300 is the homepage display weight: at 184px the 400 cut reads heavy.
   weight: ["300", "400"],
   style: ["normal", "italic"],

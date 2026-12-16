@@ -39,11 +39,11 @@ export function UpdatePrompt() {
         if (notified.current === buildId) return;
         notified.current = buildId ?? null;
 
-        toast("Có bản mới của trang", {
-          description: "Tải lại để dùng bản mới nhất.",
+        toast("A new version is available", {
+          description: "Reload to use it.",
           duration: Infinity,
           action: {
-            label: "Tải lại",
+            label: "Reload",
             onClick: () => window.location.reload(),
           },
         });

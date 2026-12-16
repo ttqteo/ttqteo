@@ -50,7 +50,7 @@ export function ResumeToast({
       <button
         type="button"
         onClick={onDismiss}
-        aria-label="Đóng"
+        aria-label="Close"
         className="absolute top-1.5 right-1.5 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
         <XIcon className="w-3.5 h-3.5" />

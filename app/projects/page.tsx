@@ -1,3 +1,4 @@
+import { PageFrame, PageTitle } from "@/components/page-frame";
 import { IndexTable } from "@/components/portfolio/IndexTable";
 import { getProjectIndex } from "@/data/projects";
 
@@ -13,13 +14,12 @@ export default async function ProjectsPage() {
   const groups = [...byYear.entries()].sort((a, b) => b[0] - a[0]);
 
   return (
-    <div className="max-w-[720px] mx-auto px-4 py-12">
-      <header className="mb-8">
-        <h1 className="text-4xl">Projects</h1>
-        <p className="mt-2 text-muted-foreground">
-          Open-source and personal projects.
-        </p>
-      </header>
+    <PageFrame>
+      <PageTitle
+        title="Projects"
+        count={`${projects.length} ${projects.length === 1 ? "project" : "projects"}`}
+        subtitle="Open-source and personal projects."
+      />
       <div className="space-y-10">
         {groups.map(([year, items]) => (
           <section key={year}>
@@ -30,6 +30,6 @@ export default async function ProjectsPage() {
           </section>
         ))}
       </div>
-    </div>
+    </PageFrame>
   );
 }

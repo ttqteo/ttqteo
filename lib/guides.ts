@@ -82,6 +82,20 @@ export function groupChapters(
   return groups;
 }
 
+/**
+ * "1.4": the position of the chapter's section, then of the chapter inside it,
+ * both counted from 1 in the order `groupChapters` returns (the Other section
+ * last). The hub and the chapter page both call this, so they cannot disagree.
+ * `null` when the slug is not in any section.
+ */
+export function chapterNumber(groups: SectionGroup[], slug: string): string | null {
+  for (let s = 0; s < groups.length; s += 1) {
+    const c = groups[s].chapters.findIndex((chapter) => chapter.slug === slug);
+    if (c !== -1) return `${s + 1}.${c + 1}`;
+  }
+  return null;
+}
+
 export function flattenChapters(groups: SectionGroup[]): UnifiedPost[] {
   return groups.flatMap((g) => g.chapters);
 }

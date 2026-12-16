@@ -1,11 +1,10 @@
-import { IndexTable } from "@/components/portfolio/IndexTable";
-import { buttonVariants } from "@/components/ui/button";
+import { BackLink, PageFrame, PageTitle } from "@/components/page-frame";
+import { PostYearList } from "@/components/post-year-list";
+import { WrittenRow } from "@/components/portfolio/WrittenRow";
 import { getSeriesByTag } from "@/lib/guides";
-import { toIndexEntry } from "@/lib/index-entries";
+import { countPosts, toPostRow } from "@/lib/index-entries";
 import { getPublishedPosts } from "@/lib/posts";
 import { countTags, postsWithTag } from "@/lib/tags";
-import { ArrowLeftIcon, ArrowRight } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 export const dynamicParams = true;
@@ -23,7 +22,7 @@ export async function generateMetadata(props: PageProps) {
   const decoded = decodeURIComponent(tag).toLowerCase();
   return {
     title: `#${decoded}`,
-    description: `Các bài viết gắn tag ${decoded}.`,
+    description: `Posts tagged ${decoded}.`,
   };
 }
 
@@ -35,45 +34,31 @@ export default async function TagPage(props: PageProps) {
   if (posts.length === 0) notFound();
 
   const series = getSeriesByTag(decoded);
-  const entries = posts.map((post) => toIndexEntry(post));
+  const rows = posts.map(toPostRow);
 
   return (
-    <div className="max-w-[720px] mx-auto px-4 py-12 sm:min-h-[78vh] min-h-[76vh]">
-      <Link
-        className={buttonVariants({ variant: "link", className: "!mx-0 !px-0 !-ml-1" })}
-        href="/tags"
-      >
-        <ArrowLeftIcon className="w-4 h-4 mr-1.5" /> tất cả tag
-      </Link>
+    <PageFrame>
+      <div className="-mt-2 mb-2">
+        <BackLink href="/tags">all tags</BackLink>
+      </div>
 
-      <header className="mt-4 mb-8">
-        <h1 className="text-4xl font-mono">#{decoded}</h1>
-        <p className="mt-2 text-muted-foreground">
-          {posts.length} bài viết
-        </p>
-      </header>
+      <PageTitle
+        title={<span className="[overflow-wrap:anywhere]">#{decoded}</span>}
+        count={countPosts(posts.length)}
+      />
 
       {series && (
-        <Link
-          href={`/series/${series.tag}`}
-          className="group flex gap-4 items-start py-4 px-3 -mx-3 mb-6 border border-border hover:border-accent transition-colors"
-        >
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
-                series
-              </span>
-              <span className="text-base">{series.title}</span>
-              <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-accent transition-colors shrink-0" />
-            </div>
-            <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
-              {series.description}
-            </p>
-          </div>
-        </Link>
+        <ul className="mb-14">
+          <WrittenRow
+            href={`/series/${series.tag}`}
+            meta="series"
+            title={series.title}
+            description={series.description}
+          />
+        </ul>
       )}
 
-      <IndexTable entries={entries} />
-    </div>
+      <PostYearList rows={rows} />
+    </PageFrame>
   );
 }

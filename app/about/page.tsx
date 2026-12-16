@@ -1,4 +1,6 @@
+import { PageFrame, PageTitle } from "@/components/page-frame";
 import { CurrentlyBlock } from "@/components/portfolio/CurrentlyBlock";
+import { ContactScene } from "@/components/portfolio/scenes/ContactScene";
 
 export const metadata = { title: "about" };
 
@@ -66,83 +68,87 @@ const SKILL_GROUPS: { label: string; items: string[] }[] = [
   },
 ];
 
+const EDUCATION: { years: string; what: string }[] = [
+  { years: "2025–2027", what: "Master of Information Technology @ UIT-VNU" },
+  { years: "2018–2022", what: "BSc Computer and Embedded System @ HCMUS" },
+  { years: "2023–2025", what: "BA English Literature @ Hue University" },
+];
+
+/** A heading in serif, the way the year headings of the blog are set. */
+function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <h2 id={id} className="mb-6 font-serif text-lane font-light">
+      {children}
+    </h2>
+  );
+}
+
+/** A hairline row: a mono label in the 180px column, the text beside it. */
+function LabelRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="grid grid-cols-1 items-baseline gap-x-12 gap-y-1 border-t border-border py-5 sm:grid-cols-[180px_minmax(0,1fr)]">
+      <span className="font-mono text-xs tabular-nums text-muted-foreground">
+        {label}
+      </span>
+      <span className="min-w-0 font-serif text-lg leading-snug sm:text-xl">
+        {children}
+      </span>
+    </li>
+  );
+}
+
 export default function AboutPage() {
   return (
-    <article className="max-w-[680px] mx-auto px-4 py-12 prose dark:prose-invert">
-      <h1 className="text-4xl mb-6 not-prose">About</h1>
+    // `own-footer` hides the shared footer: the page ends in the contact scene,
+    // which carries the same links and the version line.
+    <div className="own-footer">
+      <PageFrame>
+        <PageTitle title="About" />
 
-      <p>I&apos;m Tran Tu Quang.</p>
+        <div className="max-w-[60ch] font-serif text-xl leading-relaxed sm:text-2xl sm:leading-relaxed">
+          <p>I&apos;m Tran Tu Quang.</p>
+          <p className="mt-5 text-ink-soft">
+            Master&apos;s student at UIT-VNU, researching software supply-chain
+            security. Alongside that, backend engineer on distributed and
+            real-time systems: cybersecurity, IAM, IoT, product platforms.
+            Mostly Java/Spring Boot and Go, event-driven with Kafka, OAuth2/JWT
+            and fine-grained authorization, ELK-based observability, plus the
+            frontend work when a feature needs it.
+          </p>
+        </div>
 
-      <p>
-        Master&apos;s student at UIT-VNU, researching software supply-chain
-        security. Alongside that, backend engineer on distributed and real-time
-        systems: cybersecurity, IAM, IoT, product platforms. Mostly Java/Spring Boot and Go,
-        event-driven with Kafka, OAuth2/JWT and fine-grained authorization,
-        ELK-based observability, plus the frontend work when a feature needs it.
-      </p>
+        <CurrentlyBlock />
 
-      <CurrentlyBlock />
+        <section aria-labelledby="education-title" className="mt-16 sm:mt-20">
+          <SectionTitle id="education-title">Education</SectionTitle>
+          <ul>
+            {EDUCATION.map((e) => (
+              <LabelRow key={e.years} label={e.years}>
+                {e.what}
+              </LabelRow>
+            ))}
+          </ul>
+        </section>
 
-      <h2 className="not-prose text-2xl mt-12 mb-4">Education</h2>
-      <ul className="font-mono text-sm space-y-2 not-prose">
-        <li>
-          <span className="text-muted-foreground">2025–2027</span> · Master of
-          Information Technology @ UIT-VNU
-        </li>
-        <li>
-          <span className="text-muted-foreground">2018–2022</span> · BSc
-          Computer and Embedded System @ HCMUS
-        </li>
-        <li>
-          <span className="text-muted-foreground">2023–2025</span> · BA English
-          Literature @ Hue University
-        </li>
-      </ul>
+        <section aria-labelledby="skills-title" className="mt-16 sm:mt-20">
+          <SectionTitle id="skills-title">Skills</SectionTitle>
+          <ul>
+            {SKILL_GROUPS.map((group) => (
+              <LabelRow key={group.label} label={group.label}>
+                {group.items.join(" · ")}
+              </LabelRow>
+            ))}
+          </ul>
+        </section>
+      </PageFrame>
 
-      <h2 className="not-prose text-2xl mt-12 mb-4">Skills</h2>
-      <dl className="font-mono text-sm not-prose space-y-3">
-        {SKILL_GROUPS.map((group) => (
-          <div
-            key={group.label}
-            className="sm:grid sm:grid-cols-[9rem_1fr] sm:gap-4"
-          >
-            <dt className="text-muted-foreground">{group.label}</dt>
-            <dd className="ml-0 leading-relaxed">{group.items.join(" · ")}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <h2 className="not-prose text-2xl mt-12 mb-4">Contact</h2>
-      <ul className="not-prose space-y-1">
-        <li>
-          <a
-            href="mailto:ttuquang282@gmail.com"
-            className="hover:text-accent transition-colors"
-          >
-            ttuquang282@gmail.com
-          </a>
-        </li>
-        <li>
-          <a
-            href="https://github.com/ttqteo"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-accent transition-colors"
-          >
-            github/ttqteo
-          </a>
-        </li>
-        <li>
-          <a
-            href="https://www.linkedin.com/in/ttqteo"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-accent transition-colors"
-          >
-            linkedin/ttqteo
-          </a>
-        </li>
-      </ul>
-    </article>
+      <ContactScene reveal={false} />
+    </div>
   );
 }

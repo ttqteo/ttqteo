@@ -1,3 +1,4 @@
+import { PageFrame, PageTitle } from "@/components/page-frame";
 import {
   PublicationList,
   ServiceList,
@@ -23,17 +24,19 @@ function SectionHeader({ title }: { title: string }) {
 
 export default function ResearchPage() {
   return (
-    <div className="max-w-[720px] mx-auto px-4 py-12">
-      <header className="mb-10">
-        <h1 className="text-4xl">Research</h1>
-        <p className="mt-2 text-muted-foreground">
-          Software supply-chain security, vulnerability reproduction, and the
-          evaluation methodology around both.
-        </p>
-        <p className="mt-2 font-mono text-xs text-muted-foreground/70">
-          last updated {RESEARCH_UPDATED}
-        </p>
-      </header>
+    <PageFrame>
+      <PageTitle
+        title="Research"
+        subtitle={
+          <>
+            Software supply-chain security, vulnerability reproduction, and the
+            evaluation methodology around both.
+            <span className="mt-3 block font-mono text-xs text-muted-foreground/70">
+              last updated {RESEARCH_UPDATED}
+            </span>
+          </>
+        }
+      />
 
       <section className="mb-12">
         <SectionHeader title="In brief" />
@@ -59,6 +62,6 @@ export default function ResearchPage() {
           <ServiceList entries={service} />
         </section>
       )}
-    </div>
+    </PageFrame>
   );
 }

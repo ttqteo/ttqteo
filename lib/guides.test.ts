@@ -6,6 +6,7 @@ import {
   groupChapters,
   flattenChapters,
   prevNext,
+  chapterNumber,
   type GuideSeries,
 } from "@/lib/guides";
 import type { UnifiedPost } from "@/lib/posts";
@@ -97,6 +98,38 @@ describe("groupChapters", () => {
   it("omits sections that have no chapters", () => {
     const posts = [post({ id: "1", guideSection: "problems", guideOrder: 1 })];
     expect(groupChapters(posts, series).map((g) => g.section.key)).toEqual(["problems"]);
+  });
+});
+
+describe("chapterNumber", () => {
+  const posts = [
+    post({ id: "1", slug: "s1", guideSection: "concepts", guideOrder: 1 }),
+    post({ id: "2", slug: "s2", guideSection: "concepts", guideOrder: 2 }),
+    post({ id: "3", slug: "s3", guideSection: "problems", guideOrder: 1 }),
+    post({ id: "4", slug: "s4", guideSection: "concpets", guideOrder: 1 }),
+    post({ id: "5", slug: "s5", guideSection: undefined, guideOrder: 2 }),
+  ];
+  const groups = groupChapters(posts, series);
+
+  it("numbers section then chapter, both from 1", () => {
+    expect(chapterNumber(groups, "s1")).toBe("1.1");
+    expect(chapterNumber(groups, "s2")).toBe("1.2");
+    expect(chapterNumber(groups, "s3")).toBe("2.1");
+  });
+
+  it("numbers the Other section after the named ones", () => {
+    expect(chapterNumber(groups, "s4")).toBe("3.1");
+    expect(chapterNumber(groups, "s5")).toBe("3.2");
+  });
+
+  it("counts only the sections that have chapters", () => {
+    const onlyProblems = groupChapters([post({ id: "9", slug: "s9", guideSection: "problems" })], series);
+    expect(chapterNumber(onlyProblems, "s9")).toBe("1.1");
+  });
+
+  it("gives null for a slug that is not there", () => {
+    expect(chapterNumber(groups, "nope")).toBeNull();
+    expect(chapterNumber([], "s1")).toBeNull();
   });
 });
 

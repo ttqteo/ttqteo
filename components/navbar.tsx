@@ -1,7 +1,7 @@
+import { AvatarDisc } from "@/components/portfolio/AvatarDisc";
+import { GUTTER } from "@/components/portfolio/scenes/Scene";
 import { ModeToggle } from "@/components/theme-toggle";
 import { SheetClose } from "@/components/ui/sheet";
-import Image from "next/image";
-import Link from "next/link";
 import Anchor from "./anchor";
 import { SheetLeftbar } from "./leftbar";
 
@@ -14,58 +14,40 @@ export const NAVLINKS = [
   { title: "about", href: "/about" },
 ];
 
+/**
+ * The bar of every page but home, in home's own style (SceneBar): the round
+ * logo on the left, the six pages in small mono type on the right, then the
+ * theme toggle and, on a phone, the menu.
+ *
+ * It stays a server component. Only `Anchor`, which reads the pathname to mark
+ * the current page, is a client part.
+ */
 export function Navbar() {
   return (
     // `site-navbar` lets globals.css push it below the admin toolbar; keeping
     // this a static server component is what makes the shell prerenderable.
-    <nav className="site-navbar w-full border-b h-14 sticky top-0 z-50 bg-background">
-      <div className="sm:container px-2 mx-auto w-[95vw] h-full flex items-center justify-between md:gap-2">
+    // `h-14` is the height the reader's sticky rail (`top-16`) counts on.
+    <header className="site-navbar w-full border-b h-14 sticky top-0 z-50 bg-background">
+      <div className={`${GUTTER} flex h-full items-center justify-between gap-4`}>
+        <Logo />
+
         <div className="flex items-center gap-5">
-          <div className="flex items-center gap-6">
-            <Logo />
-            <div className="md:flex hidden items-center gap-4 font-medium text-muted-foreground text-lg">
-              <NavMenu />
-            </div>
+          <nav aria-label="Pages" className="hidden items-center gap-5 md:flex">
+            <NavMenu />
+          </nav>
+          <div className="flex items-center gap-1">
+            <ModeToggle />
+            <SheetLeftbar />
           </div>
         </div>
-
-        <div className="flex items-center gap-1">
-          <ModeToggle />
-          <SheetLeftbar />
-        </div>
       </div>
-    </nav>
+    </header>
   );
 }
 
+/** The round logo, pointing home. The phone menu's sheet header uses it too. */
 export function Logo() {
-  return (
-    <Link href="/" className="flex items-center gap-2.5">
-      {/* logo.png is a full-bleed square; `rounded-full` cropped it into a
-          circle and pushed its off-centre glyph against the edge. These two are
-          drawn as circles already, so nothing gets clipped. */}
-      <Image
-        src="/images/logo-dark-circle.png"
-        width={32}
-        height={32}
-        alt="ttqteo"
-        className="dark:hidden"
-        priority
-      />
-      <Image
-        src="/images/logo-light-circle.png"
-        width={32}
-        height={32}
-        alt=""
-        aria-hidden
-        className="hidden dark:block"
-        priority
-      />
-      <h2 className="text-lg font-bold hidden sm:block tracking-tight text-foreground">
-        ttqteo
-      </h2>
-    </Link>
-  );
+  return <AvatarDisc href="/" label="ttqteo, home" />;
 }
 
 export function NavMenu({ isSheet = false }) {
@@ -75,12 +57,12 @@ export function NavMenu({ isSheet = false }) {
         const Comp = (
           <Anchor
             key={item.title + item.href}
-            activeClassName="!text-primary font-semibold"
+            activeClassName="text-brand"
             absolute
             className={
               isSheet
-                ? "text-3xl font-serif text-foreground hover:text-primary dark:hover:text-orange-300 transition-colors"
-                : "flex items-center gap-1 text-sm text-muted-foreground hover:text-primary dark:hover:text-orange-300 transition-colors"
+                ? "font-serif text-3xl font-light text-foreground transition-colors hover:text-brand"
+                : "inline-flex min-h-11 items-center font-mono text-xs text-muted-foreground transition-colors hover:text-brand"
             }
             href={item.href}
           >

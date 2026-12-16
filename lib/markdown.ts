@@ -7,6 +7,7 @@ import rehypeCodeTitles from "rehype-code-titles";
 import rehypePrism from "rehype-prism-plus";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
+import { readMinutesOfMdx } from "./read-time";
 import { tocFromMarkdown } from "./toc";
 import { visit } from "unist-util-visit";
 import { page_routes, ROUTES } from "./routes-config";
@@ -274,8 +275,26 @@ export async function getBlogTocs(slug: string) {
   }
 }
 
+function blogMdxPath(slug: string): string {
+  return path.join(process.cwd(), "/contents/blogs/", `${slug}.mdx`);
+}
+
+/**
+ * Minutes to read the MDX file of a blog post, or `null` when there is no such
+ * file (the post then lives in the database and the page counts its HTML).
+ */
+export async function getBlogReadMinutes(slug: string): Promise<number | null> {
+  let raw: string;
+  try {
+    raw = await fs.readFile(blogMdxPath(slug), "utf-8");
+  } catch {
+    return null;
+  }
+  return readMinutesOfMdx(raw);
+}
+
 export async function getBlogForSlug(slug: string) {
-  const blogFile = path.join(process.cwd(), "/contents/blogs/", `${slug}.mdx`);
+  const blogFile = blogMdxPath(slug);
 
   let rawMdx: string;
   try {

@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { ArrowUp, Check, PanelRight, Type } from "lucide-react";
+import { ArrowUp, Check, PanelRight } from "lucide-react";
 import { PropsWithChildren, useEffect, useState } from "react";
 
 export type ReaderFont = "sans" | "serif";
@@ -101,8 +101,13 @@ export function ReaderControlsBar({ hasToc }: { hasToc: boolean }) {
     <div className="flex items-center gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="h-8 px-2" aria-label="Reader settings">
-            <Type className="w-4 h-4" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 font-mono text-[13px] font-normal text-muted-foreground hover:bg-transparent hover:text-brand data-[state=open]:text-brand"
+            aria-label="Reader settings"
+          >
+            Aa
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
@@ -140,7 +145,10 @@ export function ReaderControlsBar({ hasToc }: { hasToc: boolean }) {
         <Button
           variant="ghost"
           size="sm"
-          className={cn("h-8 px-2", prefs.tocVisible && "text-primary")}
+          className={cn(
+            "h-8 px-2 text-muted-foreground hover:bg-transparent hover:text-brand",
+            prefs.tocVisible && "text-brand",
+          )}
           onClick={() => update({ tocVisible: !prefs.tocVisible })}
           aria-label="Toggle table of contents"
           aria-pressed={prefs.tocVisible}
@@ -236,12 +244,16 @@ export function ReaderSidebar({
 }
 
 export function ReaderControlsAnchor({ hasToc }: { hasToc: boolean }) {
+  // The controls sit over the empty top of the sidebar (its `h-11` spacer, and
+  // over the contents links when a short post lets the sticky bar drift down).
+  // The sidebar comes later in the DOM and is positioned too, so without `z-10`
+  // it paints over this anchor and takes the clicks meant for the buttons.
   return (
     <div
-      className="hidden lg:flex absolute top-0 right-4 h-full pointer-events-none"
+      className="hidden lg:flex absolute top-0 right-0 z-10 h-full pointer-events-none"
       aria-hidden={false}
     >
-      <div className="sticky top-16 h-fit pt-9 pointer-events-auto">
+      <div className="sticky top-16 h-fit pt-1.5 pointer-events-auto">
         <ReaderControlsBar hasToc={hasToc} />
       </div>
     </div>
