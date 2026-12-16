@@ -719,7 +719,10 @@ export async function startFakeSupabase(options = {}) {
           }
           patch[key] = toStored(key, value);
         }
-        if (patch.slug !== undefined) {
+        // A unique constraint is checked on the rows an UPDATE changes. A write that
+        // matches none (a stale `updated_at`, a policy that hides the row) changes
+        // nothing, so it cannot clash with the row that holds the slug.
+        if (patch.slug !== undefined && targets.length > 0) {
           const clash = state.blogs.some((r) => r.slug === patch.slug && !targets.includes(r));
           if (clash || targets.length > 1) {
             throw new PgError(
@@ -844,9 +847,18 @@ export async function startFakeSupabase(options = {}) {
     return client;
   }
 
+  // What the registration endpoint answers. A client that gave no `client_uri`
+  // or `logo_uri` has the fields left out: an empty text is not an address, and
+  // the MCP client refuses the whole answer for one. The stored client keeps
+  // the empty texts, which the consent details return as `uri` and `logo_uri`.
   function publicClient(client) {
-    const { client_secret: secret, ...rest } = client;
-    return secret ? { ...rest, client_secret: secret, client_secret_expires_at: 0 } : rest;
+    const { client_secret: secret, client_uri: clientUri, logo_uri: logoUri, ...rest } = client;
+    const shown = {
+      ...rest,
+      ...(clientUri ? { client_uri: clientUri } : {}),
+      ...(logoUri ? { logo_uri: logoUri } : {}),
+    };
+    return secret ? { ...shown, client_secret: secret, client_secret_expires_at: 0 } : shown;
   }
 
   function createAuthorization({ clientId, redirectUri, state: oauthState, scope, challenge, method, resource }) {

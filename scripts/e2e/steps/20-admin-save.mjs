@@ -396,7 +396,9 @@ export const steps = [
 
       await page.goto(`${baseUrl}/admin?view=trash`);
       await select();
-      await button(page, "Restore").click();
+      // Two buttons are named "Restore" in the trash: the icon of each row (its title)
+      // and the text button of the bar over the selection. This is the bar's.
+      await button(page, "Restore").filter({ hasText: "Restore" }).click();
       await until(() => fake.blog(row.id).deleted_at === null, "the post to be restored");
       unchanged("restore");
       assert.equal(fake.blog(row.id).is_published, true);
