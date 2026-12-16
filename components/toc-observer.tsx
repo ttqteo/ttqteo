@@ -93,19 +93,19 @@ export default function TocObserver({ data }: Props) {
   };
 
   return (
-    <div className="flex flex-col gap-2.5 text-sm dark:text-stone-300/85 text-stone-800 ml-0.5">
+    <div className="ml-0.5 flex flex-col gap-2.5 font-mono text-xs leading-snug">
       {data.map(({ href, level, text }, index) => {
         return (
           <a
             key={href + text + level + index}
             href={href}
             onClick={(e) => handleClick(e, href)}
-            className={clsx("transition-colors hover:text-primary", {
+            className={clsx("transition-colors hover:text-brand", {
               "pl-0": level == 1 || level == 2,
               "pl-4": level == 3,
               "pl-8 ": level == 4,
-              "dark:font-medium font-semibold text-primary":
-                activeId == href.slice(1),
+              "text-muted-foreground": activeId != href.slice(1),
+              "text-brand": activeId == href.slice(1),
             })}
           >
             {text}

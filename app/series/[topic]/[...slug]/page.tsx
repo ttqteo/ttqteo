@@ -2,19 +2,21 @@ import { PostBody } from "@/components/post-body";
 import { ReaderArticle } from "@/components/reader-article";
 import {
   GUIDE_SERIES,
+  chapterNumber,
   flattenChapters,
   getSeriesByTag,
   groupChapters,
   hasTag,
   prevNext,
 } from "@/lib/guides";
+import { chapterMetaItems } from "@/lib/post-meta";
+import { readMinutes } from "@/lib/read-time";
 import { parseTags } from "@/lib/tags";
 import {
   getPublishedSupabasePosts,
   getPublishedSupabasePostBySlug,
 } from "@/lib/posts";
 import { injectHeadingIds, tocFromHtml } from "@/lib/toc";
-import { formatDate } from "@/lib/utils";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -63,7 +65,8 @@ export default async function GuideChapterPage(props: PageProps) {
   }
 
   const all = await getPublishedSupabasePosts();
-  const flat = flattenChapters(groupChapters(all, series));
+  const groups = groupChapters(all, series);
+  const flat = flattenChapters(groups);
   const { prev, next } = prevNext(flat, slug);
 
   const html = injectHeadingIds(post.content);
@@ -76,19 +79,21 @@ export default async function GuideChapterPage(props: PageProps) {
       title={post.title}
       backHref={`/series/${series.tag}`}
       backLabel={series.title.toLowerCase()}
+      description={post.description || null}
+      metaItems={chapterMetaItems({
+        number: chapterNumber(groups, slug),
+        seriesTitle: series.title,
+        updatedAt: post.updatedAt,
+        minutes: readMinutes(post.content),
+      })}
       tags={tags}
       tocs={tocs}
-      meta={
-        <div className="text-sm text-muted-foreground">
-          Cập nhật ngày {formatDate(post.updatedAt)}
-        </div>
-      }
       footer={
-        <nav className="flex justify-between gap-4 mt-14 pt-6 border-t text-sm">
+        <nav className="mt-14 flex justify-between gap-6 border-t border-border pt-6 font-mono text-[13px]">
           {prev ? (
             <Link
               href={`/series/${series.tag}/${prev.slug}`}
-              className="hover:text-accent transition-colors"
+              className="min-w-0 text-muted-foreground transition-colors hover:text-brand"
             >
               ← {prev.title}
             </Link>
@@ -98,7 +103,7 @@ export default async function GuideChapterPage(props: PageProps) {
           {next && (
             <Link
               href={`/series/${series.tag}/${next.slug}`}
-              className="text-right hover:text-accent transition-colors"
+              className="min-w-0 text-right text-muted-foreground transition-colors hover:text-brand"
             >
               {next.title} →
             </Link>

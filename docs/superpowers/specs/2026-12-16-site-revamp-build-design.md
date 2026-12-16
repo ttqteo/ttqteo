@@ -296,11 +296,12 @@ Settled by the builder in the autonomous run, each with its reason.
   something to show; and 18 older published articles dated in 2024 (`E2E archive post 01` to `18`), so `/blog` has a
   second page. They are older than every post home shows, so home's Written rows do not pick them up.
 - **Every visual state gets a step where a browser can reach it:** the empty filter (`/blog?tag=nope`), the empty hub
-  (`/series/java-core`, which has no chapters in the fake), `coming soon` on `/series`, and paging. The post page's
-  loading skeleton is shot on the first visit of a post that is not in the build, with the fake Supabase holding its
-  answer for a few seconds (a delay hook the fake gains). `/blog`'s own loading state cannot be reached in a browser:
-  the page is static, prerendered at build and prefetched whole by every link, so its `loading.tsx` is covered by a
-  unit render instead.
+  (`/series/java-core`, which has no chapters in the fake), `coming soon` on `/series`, and paging. `/blog`'s own
+  loading state cannot be reached in a browser: the page is static, prerendered at build and prefetched whole by every
+  link, so its `loading.tsx` is covered by a unit render instead. The post page's loading state is unreachable in a
+  browser for the same reason: both post routes have `generateStaticParams` and `revalidate = 300`, so Next waits for
+  the whole page before it answers a first visit and the skeleton never reaches a browser. A unit render covers it
+  (`tests/components/reader-article-skeleton.test.tsx`).
 - **Focus mode** is checked by sending its shortcut (`keydown` `f` with Ctrl and Shift, the event
   `components/contexts/focus-mode-context.tsx` listens for) on a public page as the admin: the admin toolbar, the site
   bar and the footer all hide.

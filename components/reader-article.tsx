@@ -1,4 +1,5 @@
 import { FadedScroll } from "@/components/faded-scroll";
+import { BackLink, PageFrame } from "@/components/page-frame";
 import {
   ReaderContent,
   ReaderControlsAnchor,
@@ -8,17 +9,16 @@ import {
 import { ReaderProgressTracker } from "@/components/resume/reader-progress-tracker";
 import { ScrollRestorer } from "@/components/resume/scroll-restorer";
 import TocObserver from "@/components/toc-observer";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 
 export type ReaderToc = { level: number; text: string; href: string };
 
 /**
  * Shell đọc bài dùng chung cho /blog/[...slug] và /series/[topic]/[...slug]:
- * back link, title, tags, TOC sidebar, reader controls, progress tracking.
- * Nội dung bài và phần meta/footer khác nhau giữa hai trang nên là slots.
+ * back link, title, description, một hàng meta mono, tags, TOC sidebar, reader
+ * controls, progress tracking. Nội dung bài và footer khác nhau giữa hai trang
+ * nên là slots; `metaItems` là các ô của hàng meta (lib/post-meta.ts), cách
+ * nhau bằng khoảng trắng, không có dấu phân cách.
  */
 export function ReaderArticle({
   slug,
@@ -26,8 +26,9 @@ export function ReaderArticle({
   backHref,
   backLabel,
   headerAction,
+  description,
+  metaItems,
   tags = [],
-  meta,
   tocs,
   footer,
   children,
@@ -37,63 +38,65 @@ export function ReaderArticle({
   backHref: string;
   backLabel: string;
   headerAction?: React.ReactNode;
+  description?: string | null;
+  metaItems: string[];
   tags?: string[];
-  meta?: React.ReactNode;
   tocs: ReaderToc[];
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <div className="relative w-full mx-auto sm:min-h-[78vh] min-h-[76vh] flex gap-10 max-w-[1280px] px-4">
-      <ReaderControlsAnchor hasToc={tocs.length > 0} />
-      <article className="flex-1 min-w-0 max-w-[920px] mx-auto lg:mx-0">
-        <div className="flex items-center justify-between mb-7">
-          <Link
-            className={buttonVariants({
-              variant: "link",
-              className: "!mx-0 !px-0 !-ml-1",
-            })}
-            href={backHref}
-          >
-            <ArrowLeftIcon className="w-4 h-4 mr-1.5" /> {backLabel}
-          </Link>
-          {headerAction}
-        </div>
-        <div className="flex flex-col gap-3 pb-2 w-full mb-2">
-          <h1 className="sm:text-3xl text-3xl font-semibold mb-2 leading-tight">
-            {title}
-          </h1>
-          {tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 -mt-1 mb-1">
-              {tags.map((t) => (
-                <Link key={t} href={`/tags/${encodeURIComponent(t.toLowerCase())}`}>
-                  <Badge
-                    variant="secondary"
-                    className="font-mono text-xs hover:bg-accent/15 hover:text-accent transition-colors"
-                  >
-                    {t}
-                  </Badge>
-                </Link>
-              ))}
-            </div>
+    <PageFrame>
+      <div className="relative flex min-h-[70vh] gap-10">
+        <ReaderControlsAnchor hasToc={tocs.length > 0} />
+        <article className="mx-auto min-w-0 max-w-[920px] flex-1 lg:mx-0">
+          <div className="flex items-center justify-between">
+            <BackLink href={backHref}>{backLabel}</BackLink>
+            {headerAction}
+          </div>
+          <h1 className="mt-5 font-serif text-title font-light sm:mt-6">{title}</h1>
+          {description && (
+            <p className="mt-4 max-w-[40em] font-serif text-lg leading-snug text-ink-soft sm:mt-5 sm:text-[21px] sm:leading-[1.45]">
+              {description}
+            </p>
           )}
-          {meta}
-        </div>
+          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-mono text-xs text-muted-foreground">
+            {metaItems.map((item) => (
+              <span key={item}>{item}</span>
+            ))}
+            {tags.map((tag) => (
+              <Link
+                key={tag}
+                href={`/tags/${encodeURIComponent(tag.toLowerCase())}`}
+                className="transition-colors hover:text-brand"
+              >
+                #{tag}
+              </Link>
+            ))}
+          </div>
 
-        <div className="!w-full prose-h2:text-2xl prose-h3:text-xl prose-h4:text-lg prose-h2:font-semibold prose-h3:font-semibold prose-h4:font-semibold prose-h2:mt-10 prose-h2:mb-3 prose-h3:mt-6 prose-h3:mb-2">
-          <ReaderContent>{children}</ReaderContent>
-        </div>
-        {footer}
-      </article>
+          {/* Body headings are serif at weight 400 whatever font the reader
+              picks, so they always match the title. The rule lives here and
+              not in PostBody or Typography: the editor preview renders those
+              too, and /admin must not change. */}
+          <div className="mt-8 w-full border-t border-border pt-8 sm:mt-10 sm:pt-9 prose-h1:font-serif prose-h2:font-serif prose-h3:font-serif prose-h4:font-serif prose-h1:font-normal prose-h2:font-normal prose-h3:font-normal prose-h4:font-normal prose-h2:text-2xl prose-h3:text-xl prose-h4:text-lg prose-h2:mt-10 prose-h2:mb-3 prose-h3:mt-6 prose-h3:mb-2">
+            <ReaderContent>{children}</ReaderContent>
+          </div>
+          {footer}
+        </article>
 
-      <ReaderSidebar hasToc={tocs.length > 0}>
-        <FadedScroll className="flex-1 min-h-0 pb-2 pt-0.5 pr-2">
-          <TocObserver data={tocs} />
-        </FadedScroll>
-      </ReaderSidebar>
-      <ScrollToTopButton />
-      <ReaderProgressTracker slug={slug} title={title} />
-      <ScrollRestorer slug={slug} />
-    </div>
+        <ReaderSidebar hasToc={tocs.length > 0}>
+          {tocs.length > 0 && (
+            <p className="mb-3 font-mono text-xs text-muted-foreground">contents</p>
+          )}
+          <FadedScroll className="min-h-0 flex-1 pb-2 pt-0.5 pr-2">
+            <TocObserver data={tocs} />
+          </FadedScroll>
+        </ReaderSidebar>
+        <ScrollToTopButton />
+        <ReaderProgressTracker slug={slug} title={title} />
+        <ScrollRestorer slug={slug} />
+      </div>
+    </PageFrame>
   );
 }
