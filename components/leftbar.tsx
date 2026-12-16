@@ -8,7 +8,6 @@ import {
 } from "@/components/ui/sheet";
 import DocsMenu from "./docs-menu";
 import { Logo, NavMenu } from "./navbar";
-import { Button } from "./ui/button";
 import { DialogTitle } from "./ui/dialog";
 
 export function Leftbar() {
@@ -25,23 +24,32 @@ export function SheetLeftbar() {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        {/* Sized to the word, not to an icon: `size="icon"` is a fixed 36x36
-            box, and the label overflowed it onto the theme toggle. */}
-        <Button variant="ghost" size="sm" className="md:hidden flex">
-          <span className="text-2xl">menu</span>
-        </Button>
+        {/* The word itself, in mono like the bar's links, and as tall as a
+            finger: sized to its label, not to a fixed icon box (a 36x36 box
+            let the label overflow onto the theme toggle). */}
+        <button
+          type="button"
+          className="flex min-h-11 items-center px-2 font-mono text-xs text-muted-foreground transition-colors hover:text-brand md:hidden"
+        >
+          <span>menu</span>
+        </button>
       </SheetTrigger>
       <SheetContent className="flex flex-col gap-4 px-0 w-full " side="left">
         <DialogTitle className="sr-only">menu</DialogTitle>
-        <SheetHeader>
-          <SheetClose className="px-5" asChild>
+        {/* The padding sits on the header, not on the close wrapper: the
+            wrapper hands its classes to the disc itself. */}
+        <SheetHeader className="px-5">
+          <SheetClose asChild>
             <Logo />
           </SheetClose>
         </SheetHeader>
         <div className="flex flex-col gap-4 overflow-y-auto">
-          <div className="flex flex-col items-center justify-center h-[85vh] gap-8 mt-3 mx-2 px-5">
+          <nav
+            aria-label="Menu"
+            className="flex flex-col items-center justify-center h-[85vh] gap-8 mt-3 mx-2 px-5"
+          >
             <NavMenu isSheet />
-          </div>
+          </nav>
         </div>
       </SheetContent>
     </Sheet>
