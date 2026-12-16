@@ -1,3 +1,4 @@
+import { PageFrame, PageTitle } from "@/components/page-frame";
 import { IndexTable } from "@/components/portfolio/IndexTable";
 import type {
   IndexEntry,
@@ -21,14 +22,12 @@ export default async function LabPage() {
   );
 
   return (
-    <div className="max-w-[720px] mx-auto px-4 py-12">
-      <header className="mb-8">
-        <h1 className="text-4xl">Lab &amp; Research</h1>
-        <p className="mt-2 text-muted-foreground">
-          Experiments, notes, reading list, paper drafts. Things in motion.
-        </p>
-      </header>
+    <PageFrame>
+      <PageTitle
+        title="Lab & Research"
+        subtitle="Experiments, notes, reading list, paper drafts. Things in motion."
+      />
       <IndexTable entries={merged} />
-    </div>
+    </PageFrame>
   );
 }

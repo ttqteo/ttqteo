@@ -323,8 +323,9 @@ async function expectLivePage(ctx, url, title) {
 async function expectNoPage(ctx, url, what) {
   const { page } = ctx;
   await page.goto(url);
-  await page.getByText("Page not found").waitFor();
-  assert.equal(await page.getByRole("heading", { level: 1 }).count(), 0, `${what}: no post may be shown`);
+  await page.getByRole("heading", { level: 1, name: "Not found", exact: true }).waitFor();
+  // The 404 page's own title is the only h1: a post on the page would add its own.
+  assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, `${what}: no post may be shown`);
   const robots = await page.locator('meta[name="robots"]').first().getAttribute("content");
   assert.match(robots ?? "", /noindex/, `${what}: the 404 page must ask not to be indexed`);
 }

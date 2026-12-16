@@ -1,19 +1,19 @@
-import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
+import { BackLink, PageFrame, PageTitle } from "@/components/page-frame";
 
 export default function NotFound() {
   return (
-    <div className="min-h-[87vh] px-2 sm:py-28 py-36 flex flex-col gap-4 items-center">
-      <div className="text-center flex flex-col items-center justify-center w-fit gap-2">
-        <h2 className="text-7xl font-bold pr-1">404</h2>
-        <p className="text-muted-foreground text-md font-medium">
-          Page not found {":("}
-        </p>
-        <p>Oops! The page you&apos;re looking for doesn&apos;t exist.</p>
+    <PageFrame>
+      <PageTitle title="Not found" subtitle="There is no page at this address." />
+      <div className="flex flex-wrap gap-x-8">
+        <BackLink href="/">home</BackLink>
+        <Link
+          href="/blog"
+          className="inline-flex min-h-11 items-center font-mono text-[13px] text-muted-foreground transition-colors hover:text-brand"
+        >
+          blog →
+        </Link>
       </div>
-      <Link href="/" className={buttonVariants({})}>
-        Back to homepage
-      </Link>
-    </div>
+    </PageFrame>
   );
 }
