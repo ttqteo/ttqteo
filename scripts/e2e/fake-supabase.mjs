@@ -38,6 +38,72 @@ export const BASELINE_BLOGS = [
     created_at: "2026-12-01T09:00:00.123456+00:00",
     updated_at: "2026-12-01T09:00:00.123456+00:00",
   },
+  // The first rows below the baseline post are a small series: two chapters of
+  // `system-design` in one section, and an article carrying the same tag. They
+  // give the series hub, a chapter page and a series tag page something to show.
+  {
+    id: "b0000000-0000-4000-8000-000000000002",
+    slug: "e2e-chapter-caching",
+    title: "E2E chapter: caching",
+    description: "The first chapter of the fake series: why a cache helps and when it hurts.",
+    content:
+      "<h2>Why cache</h2><p>A cache keeps a copy of an answer close to the reader.</p><h2>When it hurts</h2><p>A stale copy is worse than a slow answer.</p>",
+    is_published: true,
+    type: "guide",
+    tags: "system-design",
+    guide_section: "concepts",
+    guide_order: 1,
+    created_at: "2026-11-20T09:00:00.123456+00:00",
+    updated_at: "2026-11-22T09:00:00.123456+00:00",
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000003",
+    slug: "e2e-chapter-queues",
+    title: "E2E chapter: queues",
+    description: "The second chapter of the fake series: how a queue evens out a burst.",
+    content:
+      "<h2>Why queue</h2><p>A queue lets the producer move on before the work is done.</p><h2>Delivery</h2><p>At least once means a consumer must be safe to repeat.</p>",
+    is_published: true,
+    type: "guide",
+    tags: "system-design",
+    guide_section: "concepts",
+    guide_order: 2,
+    created_at: "2026-11-21T09:00:00.123456+00:00",
+    updated_at: "2026-11-21T09:00:00.123456+00:00",
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000004",
+    slug: "2026/11/25/e2e-field-note",
+    title: "E2E field note",
+    description: null,
+    content: "<h2>Field note heading</h2><p>A note from the field, tagged with the series.</p>",
+    is_published: true,
+    type: "article",
+    tags: "system-design",
+    created_at: "2026-11-25T09:00:00.123456+00:00",
+    updated_at: "2026-11-25T09:00:00.123456+00:00",
+  },
+  // Eighteen older articles, one a day from 2024-01-01, with no tag and no
+  // description. /blog also lists the published MDX posts under contents/blogs
+  // (the build reads them from disk), so the page holds the baseline post, this
+  // field note, those posts and these eighteen: more than the twenty rows a page
+  // takes once the newest one is featured. They are older than every other
+  // post, so home's Written rows do not pick them up.
+  ...Array.from({ length: 18 }, (_, i) => {
+    const n = String(i + 1).padStart(2, "0");
+    return {
+      id: `b0000000-0000-4000-8000-${String(i + 5).padStart(12, "0")}`,
+      slug: `2024/01/${n}/e2e-archive-${n}`,
+      title: `E2E archive post ${n}`,
+      description: null,
+      content: `<p>Archive body ${n}.</p>`,
+      is_published: true,
+      type: "article",
+      tags: null,
+      created_at: `2024-01-${n}T09:00:00.123456+00:00`,
+      updated_at: `2024-01-${n}T09:00:00.123456+00:00`,
+    };
+  }),
 ];
 
 // ---------------------------------------------------------------- tokens

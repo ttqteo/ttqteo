@@ -80,6 +80,8 @@ const config = {
       fontSize: {
         name: ["clamp(4rem, 13vw, 11.5rem)", { lineHeight: "0.88", letterSpacing: "-0.035em" }],
         scene: ["clamp(2.5rem, 5.4vw, 4.75rem)", { lineHeight: "1", letterSpacing: "-0.025em" }],
+        title: ["clamp(2.25rem, 4.6vw, 4rem)", { lineHeight: "1.05", letterSpacing: "-0.025em" }],
+        feature: ["clamp(2rem, 4.2vw, 3.25rem)", { lineHeight: "1.05", letterSpacing: "-0.02em" }],
         lane: ["clamp(1.75rem, 3.4vw, 2.875rem)", { lineHeight: "1.15", letterSpacing: "-0.015em" }],
         hail: ["clamp(2.75rem, 7vw, 6rem)", { lineHeight: "1", letterSpacing: "-0.03em" }],
         mailto: ["clamp(1rem, 2.2vw, 1.75rem)", { lineHeight: "1.2" }],

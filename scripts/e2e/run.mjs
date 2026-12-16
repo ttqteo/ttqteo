@@ -302,7 +302,8 @@ function sessionCookies(baseUrl, supabaseUrl, session) {
  * What a step gets:
  *   page, context      Playwright page and its (fresh) browser context
  *   baseUrl            where the site answers
- *   shot(name)         screenshot of the state the step names
+ *   shot(name, opts)   screenshot of the state the step names; { fullPage: true }
+ *                      takes the whole page, not just the viewport
  *   login              as(user, opts), asAdmin(opts), asOtherUser(opts), asNobody():
  *                      sets or clears the Supabase session cookie of the context
  *   users              { admin, other }, the fake's two users
@@ -339,7 +340,10 @@ function makeContext({ step, page, context, baseUrl, fake, site, outDir, shots }
       const count = (used.get(base) ?? 0) + 1;
       used.set(base, count);
       const file = `${base}${count > 1 ? `-${count}` : ""}.png`;
-      await (options.page ?? page).screenshot({ path: path.join(outDir, file) });
+      await (options.page ?? page).screenshot({
+        path: path.join(outDir, file),
+        fullPage: options.fullPage === true,
+      });
       shots.push({ step, name, file });
       return file;
     },

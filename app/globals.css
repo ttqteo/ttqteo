@@ -861,11 +861,19 @@ body:has(.home-scenes) .site-navbar,
 body:has(.home-scenes) .site-footer {
   display: none;
 }
-body:has(.home-scenes) main {
+/* A page that opens with <PageFrame> (components/page-frame.tsx) steps out of
+   the reading container the same way; the frame sets its own 1280px width and
+   gutters. A page that carries `.own-footer` ends in its own contact scene, so
+   the shared footer goes. Everything without these markers keeps the shell. */
+body:has(.home-scenes) main,
+body:has(.page-frame) main {
   width: 100%;
   max-width: none;
   padding-left: 0;
   padding-right: 0;
+}
+body:has(.own-footer) .site-footer {
+  display: none;
 }
 
 /* Reveal on scroll. The hidden state is real CSS, so a scene cannot flash in
