@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { Publication } from "@/components/portfolio/PublicationList";
-import { paperHref } from "@/data/papers";
-import { brief, reviewLine } from "@/data/research";
+import { getPaperDetail, paperHref } from "@/data/papers";
 import { Scene, SceneHead } from "./Scene";
 
 const ROW =
@@ -9,9 +8,8 @@ const ROW =
 const GUTTER_LABEL = "font-mono text-xs tabular-nums text-muted-foreground sm:pt-2";
 
 /**
- * Scene three: the research side. It opens with the question the work asks, so
- * the scene says something before any paper is accepted. Accepted papers
- * follow it.
+ * The research side: the accepted papers. A paper with a detail page is
+ * described by that page's intro, in plain words; its abstract is on /research.
  */
 export function ResearchScene({ entries }: { entries: Publication[] }) {
   return (
@@ -22,20 +20,6 @@ export function ResearchScene({ entries }: { entries: Publication[] }) {
         href="/research"
         linkLabel="see all →"
       />
-      <div className={ROW}>
-        <p className={GUTTER_LABEL}>{brief.years}</p>
-        <div>
-          <h3 className="font-serif text-[1.75rem] leading-tight sm:text-[1.875rem]">
-            {brief.question}
-          </h3>
-          <p className="mt-4 max-w-[48ch] text-[17px] leading-relaxed text-ink-soft">
-            {brief.body}
-          </p>
-          {reviewLine && (
-            <p className="mt-5 font-mono text-xs text-muted-foreground">{reviewLine}</p>
-          )}
-        </div>
-      </div>
       {entries.length > 0 && (
         <ul>
           {entries.map((entry) => (
@@ -49,11 +33,9 @@ export function ResearchScene({ entries }: { entries: Publication[] }) {
                   {entry.status ? `${entry.status} · ` : ""}
                   {entry.venue}
                 </p>
-                {entry.note && (
-                  <p className="mt-4 max-w-[48ch] text-[17px] leading-relaxed text-ink-soft">
-                    {entry.note}
-                  </p>
-                )}
+                <p className="mt-4 max-w-[48ch] text-[17px] leading-relaxed text-ink-soft">
+                  {getPaperDetail(entry.id)?.intro.en ?? entry.note}
+                </p>
               </div>
             </li>
           ))}

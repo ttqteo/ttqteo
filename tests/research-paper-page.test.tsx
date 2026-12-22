@@ -85,6 +85,18 @@ describe("links to the page", () => {
   });
 });
 
+describe("the paper on home", () => {
+  it("is described in plain words, and by its note without a detail page", () => {
+    const { container } = render(
+      <ResearchScene entries={[publication, { ...publication, id: "other", note: "A note." }]} />,
+    );
+    expect(screen.getByText(detail.intro.en)).toBeInTheDocument();
+    expect(screen.getByText("A note.")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(publication.note!);
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+  });
+});
+
 describe("the link to the code", () => {
   const REPO = "https://github.com/ttqteo/deltapov";
 
