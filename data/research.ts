@@ -37,6 +37,7 @@ export const publications: Publication[] = [
     year: 2027,
     // The first two sentences of the paper's abstract.
     note: "Agentic pipelines use large language models (LLMs) to reproduce disclosed software vulnerabilities by generating a proof of vulnerability (PoV), an input that makes the defect observable. These systems are typically evaluated by an overall success rate, which does not separate how much success comes from the LLM and how much from the defect classes themselves.",
+    links: [{ label: "code", href: "https://github.com/ttqteo/deltapov" }],
   },
 ];
 

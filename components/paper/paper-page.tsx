@@ -18,6 +18,9 @@ const LANGS: { lang: Lang; label: string; name: string }[] = [
 /** The page has only part of the abstract until the final paper is out. */
 const ABSTRACT: Text = { en: "From the abstract", vi: "Trích phần tóm tắt" };
 
+/** The repo of a paper, listed on /research as "code". */
+const CODE: Text = { en: "Code and data", vi: "Code và dữ liệu" };
+
 /**
  * The detail page of a paper. All copy comes from `detail` in both languages;
  * the title, the authors and the venue come from the publication entry.
@@ -87,6 +90,7 @@ function PaperHeader({
   detail: PaperDetail;
   lang: Lang;
 }) {
+  const repo = publication.links?.find((link) => link.label === "code");
   return (
     <header className="pb-14 pt-8 lg:pt-0">
       <h1 id={TITLE_ID} lang="en" className="scroll-mt-36 text-balance font-serif text-lane font-light">
@@ -94,6 +98,16 @@ function PaperHeader({
       </h1>
       {publication.authors && (
         <p className="mt-5 text-muted-foreground">{publication.authors.join(", ")}</p>
+      )}
+      {repo && (
+        <a
+          href={repo.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1 inline-flex min-h-11 items-center gap-1 font-mono text-xs text-brand underline-offset-4 hover:underline"
+        >
+          {CODE[lang]} <span aria-hidden>↗</span>
+        </a>
       )}
       <p className="mt-6 max-w-[62ch] font-serif text-lg leading-relaxed text-ink-soft sm:text-xl sm:leading-relaxed">
         {detail.intro[lang]}

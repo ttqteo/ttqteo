@@ -85,6 +85,23 @@ describe("links to the page", () => {
   });
 });
 
+describe("the link to the code", () => {
+  const REPO = "https://github.com/ttqteo/deltapov";
+
+  it("is on the paper page and in the list on /research", () => {
+    const { unmount } = render(page());
+    expect(screen.getByRole("link", { name: /Code and data/ })).toHaveAttribute("href", REPO);
+    unmount();
+    render(<PublicationList self="" entries={[publication]} />);
+    expect(screen.getByRole("link", { name: "[code]" })).toHaveAttribute("href", REPO);
+  });
+
+  it("is left out for a paper with no repo", () => {
+    render(<PaperPage publication={{ ...publication, links: undefined }} detail={detail} />);
+    expect(screen.queryByRole("link", { name: /Code and data/ })).toBeNull();
+  });
+});
+
 describe("the language switch", () => {
   it("changes every text block, sets lang and keeps the paper title in English", () => {
     const { container } = render(page());
