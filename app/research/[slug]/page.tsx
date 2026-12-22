@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PaperPage } from "@/components/paper/paper-page";
 import { getPaperDetail, paperSlugs } from "@/data/papers";
 import { publications } from "@/data/research";
+import { shareOpenGraph } from "@/lib/share-metadata";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -20,7 +21,11 @@ async function loadPaper(params: PageProps["params"]) {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { publication, detail } = await loadPaper(params);
-  return { title: publication.title, description: detail.description };
+  return {
+    title: publication.title,
+    description: detail.description,
+    openGraph: shareOpenGraph(["research", publication.id]),
+  };
 }
 
 export default async function ResearchPaperPage({ params }: PageProps) {

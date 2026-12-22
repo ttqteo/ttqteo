@@ -10,6 +10,8 @@ import { UpdatePrompt } from "@/components/update-prompt";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ADMIN_PANEL_HEAD_SNIPPET } from "@/lib/admin-panel-prefs";
 import { KeyboardNav } from "@/lib/keyboard-nav";
+import { shareOpenGraph } from "@/lib/share-metadata";
+import { SITE_ORIGIN } from "@/lib/sitemap-entries";
 import type { Metadata } from "next";
 import { Inter, Newsreader } from "next/font/google";
 import "./globals.css";
@@ -36,9 +38,12 @@ export const metadata: Metadata = {
     template: "%s • ttqteo",
     default: "ttqteo",
   },
-  metadataBase: new URL("https://ttqteo.vercel.app/"),
+  metadataBase: new URL(SITE_ORIGIN),
   description:
     "Tran Tu Quang (ttqteo): master's student researching software supply-chain security, and backend engineer on distributed, real-time systems. Projects, writing, and research.",
+  // Pages without an image of their own share this one.
+  openGraph: shareOpenGraph([]),
+  twitter: { card: "summary_large_image" },
   icons: {
     icon: [
       {

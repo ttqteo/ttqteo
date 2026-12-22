@@ -11,6 +11,7 @@ import {
 } from "@/lib/guides";
 import { chapterMetaItems } from "@/lib/post-meta";
 import { readMinutes } from "@/lib/read-time";
+import { shareOpenGraph } from "@/lib/share-metadata";
 import { parseTags } from "@/lib/tags";
 import {
   getPublishedSupabasePosts,
@@ -44,7 +45,11 @@ export async function generateMetadata(props: PageProps) {
   if (!getSeriesByTag(topic)) return {};
   const post = await getPublishedSupabasePostBySlug(slug.join("/"));
   if (!post || post.type !== "guide") return {};
-  return { title: post.title, description: post.description ?? undefined };
+  return {
+    title: post.title,
+    description: post.description ?? undefined,
+    openGraph: shareOpenGraph(["series", topic, ...slug.map(decodeURIComponent)]),
+  };
 }
 
 export default async function GuideChapterPage(props: PageProps) {

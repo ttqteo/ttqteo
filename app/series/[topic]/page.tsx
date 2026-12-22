@@ -10,6 +10,7 @@ import {
 } from "@/lib/guides";
 import { displayDate } from "@/lib/display-date";
 import { getPublishedSupabasePosts } from "@/lib/posts";
+import { shareOpenGraph } from "@/lib/share-metadata";
 import { notFound } from "next/navigation";
 
 // Chi cac series khai bao trong config moi co trang hub; moi path khac 404
@@ -27,7 +28,11 @@ export async function generateMetadata(props: PageProps) {
   const { topic } = await props.params;
   const series = getSeriesByTag(topic);
   if (!series) return {};
-  return { title: series.title, description: series.description };
+  return {
+    title: series.title,
+    description: series.description,
+    openGraph: shareOpenGraph(["series", topic]),
+  };
 }
 
 const sectionHeading = "mb-2 font-serif text-lane font-light";

@@ -16,6 +16,7 @@ import {
   mdxPostUpdatedAt,
 } from "@/lib/post-meta";
 import { readMinutes } from "@/lib/read-time";
+import { shareOpenGraph } from "@/lib/share-metadata";
 import { injectHeadingIds, tocFromHtml } from "@/lib/toc";
 import { GUIDE_SERIES, hasTag } from "@/lib/guides";
 import { parseTags } from "@/lib/tags";
@@ -42,6 +43,7 @@ export async function generateMetadata(props: PageProps) {
     return {
       title: `${!frontmatter.isPublished ? "[draft] " : ""}${frontmatter.title}`,
       description: frontmatter.description,
+      openGraph: shareOpenGraph(["blog", ...params.slug.map(decodeURIComponent)]),
     };
   }
 
@@ -50,6 +52,7 @@ export async function generateMetadata(props: PageProps) {
     return {
       title: `${!dbPost.isPublished ? "[draft] " : ""}${dbPost.title}`,
       description: dbPost.description ?? undefined,
+      openGraph: shareOpenGraph(["blog", ...params.slug.map(decodeURIComponent)]),
     };
   }
 
