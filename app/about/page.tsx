@@ -1,5 +1,4 @@
 import { PageFrame, PageTitle } from "@/components/page-frame";
-import { CurrentlyBlock } from "@/components/portfolio/CurrentlyBlock";
 import { ContactScene } from "@/components/portfolio/scenes/ContactScene";
 
 export const metadata = { title: "about" };
@@ -53,17 +52,6 @@ const SKILL_GROUPS: { label: string; items: string[] }[] = [
       "AWS",
       "Nginx",
       "Linux",
-    ],
-  },
-  {
-    label: "architecture",
-    items: [
-      "microservices",
-      "event-driven",
-      "multi-tenant SaaS",
-      "real-time systems",
-      "observability",
-      "system design",
     ],
   },
 ];
@@ -122,8 +110,6 @@ export default function AboutPage() {
             frontend work when a feature needs it.
           </p>
         </div>
-
-        <CurrentlyBlock />
 
         <section aria-labelledby="education-title" className="mt-16 sm:mt-20">
           <SectionTitle id="education-title">Education</SectionTitle>

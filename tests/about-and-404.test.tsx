@@ -20,16 +20,6 @@ describe("/about", () => {
     expect(screen.getByText("I'm Tran Tu Quang.").closest(".font-serif")).not.toBeNull();
   });
 
-  it("shows the Currently block as a mono label and plain lines", () => {
-    render(<AboutPage />);
-    const label = screen.getByText("currently");
-    expect(label).toHaveClass("font-mono");
-    const block = label.closest("section") as HTMLElement;
-    expect(block).not.toBeNull();
-    expect(within(block).getAllByRole("listitem").length).toBeGreaterThan(0);
-    expect(block.textContent).not.toContain("—");
-  });
-
   it("lists Education and Skills as rows with a mono label on the left", () => {
     render(<AboutPage />);
     const education = screen.getByRole("heading", { level: 2, name: "Education" });
@@ -40,7 +30,7 @@ describe("/about", () => {
 
     const skills = screen.getByRole("heading", { level: 2, name: "Skills" });
     const skillRows = within(skills.closest("section") as HTMLElement).getAllByRole("listitem");
-    expect(skillRows).toHaveLength(7);
+    expect(skillRows).toHaveLength(6);
     expect(within(skillRows[0]).getByText("languages")).toHaveClass("font-mono");
     expect(skillRows[0]).toHaveTextContent("TypeScript · Python · Go · Java");
   });

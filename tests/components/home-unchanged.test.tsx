@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { version } from "@/package.json";
 import { ContactScene } from "@/components/portfolio/scenes/ContactScene";
 import { WrittenScene } from "@/components/portfolio/scenes/WrittenScene";
+import { GUIDE_SERIES } from "@/lib/guides";
 
 // The markup of home's Blog and Contact scenes. They share a row and data with
 // other pages, so they are compared as exact strings, class order included: a
@@ -58,6 +59,7 @@ describe("home pieces keep their markup", () => {
     const html = renderToStaticMarkup(
       <WrittenScene
         total={7}
+        series={GUIDE_SERIES}
         entries={[
           { date: "20 Oct 2026", title: "First post", href: "/blog/2026/10/20/first" },
           { date: "1 Sep 2026", title: "Second post", href: "/blog/2026/09/01/second" },
@@ -66,6 +68,11 @@ describe("home pieces keep their markup", () => {
       />,
     );
     expect(html).toBe(BLOG_MARKUP);
+  });
+
+  it("WrittenScene leaves the series line out while no series has a chapter", () => {
+    const html = renderToStaticMarkup(<WrittenScene total={7} series={[]} entries={[]} />);
+    expect(html).not.toContain("series");
   });
 
   it("ContactScene with no props renders the markup captured before the contact data moved", () => {

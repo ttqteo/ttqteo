@@ -10,6 +10,7 @@ import { WrittenScene } from "@/components/portfolio/scenes/WrittenScene";
 import { getFeaturedProjectIndex, getProjectIndex } from "@/data/projects";
 import { publications } from "@/data/research";
 import { displayDate } from "@/lib/display-date";
+import { GUIDE_SERIES, flattenChapters, groupChapters } from "@/lib/guides";
 import { getPublishedPosts } from "@/lib/posts";
 
 export const revalidate = 300;
@@ -37,6 +38,8 @@ export default async function Home() {
     href: `/blog/${p.slug}`,
   }));
 
+  const series = GUIDE_SERIES.filter((s) => flattenChapters(groupChapters(posts, s)).length > 0);
+
   return (
     <div className="home-scenes">
       {/* The reveal animation hides its targets in CSS so a scene cannot flash
@@ -53,7 +56,7 @@ export default async function Home() {
         <ResearchScene entries={publications.slice(0, 3)} />
         <ExperienceScene />
         <BuiltScene entries={featured} total={allProjects.length} />
-        <WrittenScene entries={written} total={articles.length} />
+        <WrittenScene entries={written} total={articles.length} series={series} />
         <ContactScene />
       </RevealRoot>
     </div>
