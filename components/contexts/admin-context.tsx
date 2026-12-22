@@ -7,16 +7,12 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
+import { hasAuthCookie, rememberAdmin } from "@/lib/admin-chrome";
 
 const AdminContext = createContext(false);
 
 export function useIsAdmin() {
   return useContext(AdminContext);
-}
-
-/** Supabase stores its session in cookies named `sb-<project-ref>-auth-token`. */
-function hasAuthCookie() {
-  return /(^|;\s*)sb-[^=]*-auth-token(\.\d+)?=/.test(document.cookie);
 }
 
 /**
@@ -29,8 +25,8 @@ function hasAuthCookie() {
  * prefetchable; visitors without a session never even make the request.
  *
  * The inline script in the document head optimistically sets `is-admin` on
- * <html> when an auth cookie exists, so the admin offsets apply before first
- * paint. `admin` therefore starts as `null` (unresolved) and we only touch the
+ * <html> for a browser the API last confirmed as the admin's, so the admin
+ * offsets apply before first paint. `admin` therefore starts as `null` (unresolved) and we only touch the
  * class once the API has answered — otherwise we would strip the optimistic
  * class and reintroduce the layout jump this is meant to avoid.
  */
@@ -39,6 +35,7 @@ export function AdminProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (!hasAuthCookie()) {
+      rememberAdmin(false);
       setAdmin(false);
       return;
     }
@@ -47,7 +44,10 @@ export function AdminProvider({ children }: PropsWithChildren) {
     fetch("/api/admin/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!cancelled) setAdmin(!!data?.isAdmin);
+        if (cancelled) return;
+        // A failed request says nothing about who this is: keep the last answer.
+        if (data) rememberAdmin(!!data.isAdmin);
+        setAdmin(!!data?.isAdmin);
       })
       .catch(() => {
         if (!cancelled) setAdmin(false);

@@ -8,6 +8,7 @@ import { ResumeOrchestrator } from "@/components/resume/resume-orchestrator";
 import { Toaster } from "@/components/ui/sonner";
 import { UpdatePrompt } from "@/components/update-prompt";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ADMIN_CHROME_HEAD_SNIPPET } from "@/lib/admin-chrome";
 import { ADMIN_PANEL_HEAD_SNIPPET } from "@/lib/admin-panel-prefs";
 import { KeyboardNav } from "@/lib/keyboard-nav";
 import { shareOpenGraph } from "@/lib/share-metadata";
@@ -68,7 +69,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var r=document.documentElement;var p=localStorage.getItem('reader-prefs');var visible=true;if(p){var o=JSON.parse(p);if(o&&typeof o.tocVisible==='boolean')visible=o.tocVisible;}r.dataset.tocExpanded=visible?'1':'0';if(/(^|;\\s*)sb-[^=]*-auth-token/.test(document.cookie))r.classList.add('is-admin');}catch(e){}${ADMIN_PANEL_HEAD_SNIPPET}})();`,
+            __html: `(function(){try{var r=document.documentElement;var p=localStorage.getItem('reader-prefs');var visible=true;if(p){var o=JSON.parse(p);if(o&&typeof o.tocVisible==='boolean')visible=o.tocVisible;}r.dataset.tocExpanded=visible?'1':'0';}catch(e){}${ADMIN_CHROME_HEAD_SNIPPET}${ADMIN_PANEL_HEAD_SNIPPET}})();`,
           }}
         />
       </head>
