@@ -899,3 +899,13 @@ body:has(.own-footer) .site-footer {
     transition: none;
   }
 }
+
+/* The parts of a paper figure (components/paper/stage.tsx). `armed` holds them
+   at their first frame until the figure is in view, then `play` runs them. */
+[data-fx="armed"] :is(.fx-rise, .fx-draw-right, .fx-draw-down) { opacity: 0; }
+[data-fx="play"] .fx-rise { animation: fx-rise 600ms ease-out backwards; }
+[data-fx="play"] .fx-draw-right { animation: fx-draw-right 900ms ease-in-out backwards; }
+[data-fx="play"] .fx-draw-down { animation: fx-draw-down 500ms ease-in-out backwards; }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fx-draw-right { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fx-draw-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }

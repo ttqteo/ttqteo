@@ -1,4 +1,6 @@
+import type { ComponentType } from "react";
 import Link from "next/link";
+import { ProofDrawing } from "@/components/paper/drawings";
 import type { Publication } from "@/components/portfolio/PublicationList";
 import { getPaperDetail, paperHref } from "@/data/papers";
 import { Scene, SceneHead } from "./Scene";
@@ -6,6 +8,11 @@ import { Scene, SceneHead } from "./Scene";
 const ROW =
   "reveal grid grid-cols-1 gap-x-12 gap-y-3 border-t border-border py-8 sm:grid-cols-[180px_minmax(0,1fr)]";
 const GUTTER_LABEL = "font-mono text-xs tabular-nums text-muted-foreground sm:pt-2";
+
+/** A picture of what a paper is about, by publication id. */
+const PICTURES: Record<string, ComponentType<{ className?: string }>> = {
+  "aamas2027-findings": ProofDrawing,
+};
 
 /**
  * The research side: the accepted papers. A paper with a detail page is
@@ -22,7 +29,9 @@ export function ResearchScene({ entries }: { entries: Publication[] }) {
       />
       {entries.length > 0 && (
         <ul>
-          {entries.map((entry) => (
+          {entries.map((entry) => {
+            const Picture = PICTURES[entry.id];
+            return (
             <li key={entry.id} className={ROW}>
               <p className={GUTTER_LABEL}>{entry.year}</p>
               <div>
@@ -33,12 +42,16 @@ export function ResearchScene({ entries }: { entries: Publication[] }) {
                   {entry.status ? `${entry.status} · ` : ""}
                   {entry.venue}
                 </p>
-                <p className="mt-4 max-w-[48ch] text-[17px] leading-relaxed text-ink-soft">
-                  {getPaperDetail(entry.id)?.intro.en ?? entry.note}
-                </p>
+                <div className="mt-4 grid items-start gap-x-16 gap-y-8 xl:grid-cols-[minmax(0,48ch)_minmax(0,1fr)]">
+                  <p className="max-w-[48ch] text-[17px] leading-relaxed text-ink-soft">
+                    {getPaperDetail(entry.id)?.intro.en ?? entry.note}
+                  </p>
+                  {Picture && <Picture className="w-full max-w-[30rem] text-foreground xl:justify-self-end" />}
+                </div>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </Scene>
