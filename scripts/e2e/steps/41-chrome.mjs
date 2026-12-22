@@ -8,7 +8,7 @@ import { hydrated, shootLooks } from "../looks.mjs";
 
 const { version } = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
 
-const PAGES = ["projects", "blog", "series", "lab", "research", "about"];
+const PAGES = ["projects", "blog", "research", "about"];
 const SIGNATURE = `ttqteo v${version} · make it work, then make it right.`;
 const GITHUB_URL = "https://github.com/ttqteo";
 const EMAIL_URL = "mailto:ttuquang282@gmail.com";
@@ -65,7 +65,7 @@ export const steps = [
       await page.goto(`${baseUrl}/projects`);
       await barAndFooter(page);
 
-      // The bar: six links in order, the current one marked and no other.
+      // The bar: the links in order, the current one marked and no other.
       const pages = page.getByRole("navigation", { name: "Pages", exact: true });
       assert.deepEqual(await pages.getByRole("link").allTextContents(), PAGES);
       const projects = pages.getByRole("link", { name: "projects", exact: true });
@@ -113,7 +113,7 @@ export const steps = [
       await page.goto(`${baseUrl}/projects`);
       await barAndFooter(page);
 
-      // Below md the six links leave the bar and the menu opens a sheet.
+      // Below md the links leave the bar and the menu opens a sheet.
       assert.ok(await page.getByRole("navigation", { name: "Pages", exact: true }).isHidden(), "the bar holds no links on a phone");
       const trigger = page.getByRole("button", { name: "menu", exact: true });
       await hydrated(trigger);

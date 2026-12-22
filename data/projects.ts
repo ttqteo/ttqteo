@@ -85,6 +85,15 @@ const ALL_PROJECTS: ProjectIndexEntry[] = [
   },
   {
     year: 2025,
+    title: "mindmap renderer",
+    description:
+      "Create and visualize mindmaps with Mermaid syntax, then copy them to Notion or other platforms.",
+    stack: ["React"],
+    urlLabel: "ttqteo.dev/mindmap",
+    href: "/mindmap",
+  },
+  {
+    year: 2025,
     title: "news-crawler",
     description:
       "Scheduled crawler that pulls Vietnamese finance news from RSS feeds, deduplicates it, and publishes daily JSON files anyone can fetch.",

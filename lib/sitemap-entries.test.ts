@@ -29,9 +29,7 @@ describe("sitemapEntries", () => {
       `${ORIGIN}/projects`,
       `${ORIGIN}/research`,
       `${ORIGIN}/blog`,
-      `${ORIGIN}/series`,
       `${ORIGIN}/tags`,
-      `${ORIGIN}/lab`,
       `${ORIGIN}/mindmap`,
       `${ORIGIN}/research/aamas2027-findings`,
     ]);

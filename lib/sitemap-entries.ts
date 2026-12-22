@@ -15,9 +15,7 @@ const STATIC_PATHS = [
   "/projects",
   "/research",
   "/blog",
-  "/series",
   "/tags",
-  "/lab",
   "/mindmap",
   ...paperSlugs.map((slug) => `/research/${slug}`),
 ];

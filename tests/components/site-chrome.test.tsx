@@ -9,7 +9,7 @@ import { EMAIL, GITHUB_URL, SIGNATURE } from "@/data/contact";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/blog/x" }));
 
-const TITLES = ["projects", "blog", "series", "lab", "research", "about"];
+const TITLES = ["projects", "blog", "research", "about"];
 
 // The markup below was captured from SceneBar before its round logo moved into
 // AvatarDisc. Home must not change, class order included, so it is compared as
@@ -44,7 +44,7 @@ const SCENEBAR_BEFORE =
   '<span class="sr-only">Toggle theme</span></button></nav></div>';
 
 describe("the site bar", () => {
-  it("lists the six pages in order and marks the one the reader is on", () => {
+  it("lists the pages in order and marks the one the reader is on", () => {
     render(<Navbar />);
     const pages = screen.getByRole("navigation", { name: "Pages" });
     const links = within(pages).getAllByRole("link");
@@ -85,7 +85,7 @@ describe("the site bar", () => {
     expect(all[0]).toBe(logo);
   });
 
-  it("opens the phone menu with the same six links, the current one in brand", () => {
+  it("opens the phone menu with the same links, the current one in brand", () => {
     render(<Navbar />);
     fireEvent.click(screen.getByRole("button", { name: "menu" }));
 

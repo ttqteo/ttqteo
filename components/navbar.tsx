@@ -8,15 +8,13 @@ import { SheetLeftbar } from "./leftbar";
 export const NAVLINKS = [
   { title: "projects", href: "/projects" },
   { title: "blog", href: "/blog" },
-  { title: "series", href: "/series" },
-  { title: "lab", href: "/lab" },
   { title: "research", href: "/research" },
   { title: "about", href: "/about" },
 ];
 
 /**
  * The bar of every page but home, in home's own style (SceneBar): the round
- * logo on the left, the six pages in small mono type on the right, then the
+ * logo on the left, the pages in small mono type on the right, then the
  * theme toggle and, on a phone, the menu.
  *
  * It stays a server component. Only `Anchor`, which reads the pathname to mark

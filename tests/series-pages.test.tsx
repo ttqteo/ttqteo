@@ -7,7 +7,7 @@ vi.mock("@/lib/posts", () => ({
   getPublishedSupabasePosts: () => getPublishedSupabasePosts(),
 }));
 
-import SeriesIndexPage from "@/app/series/page";
+import { SeriesList } from "@/components/series-list";
 import GuideHubPage from "@/app/series/[topic]/page";
 
 function post(over: Partial<UnifiedPost> & Pick<UnifiedPost, "id" | "slug" | "title">): UnifiedPost {
@@ -68,13 +68,14 @@ beforeEach(() => {
   getPublishedSupabasePosts.mockReset();
 });
 
-describe("/series", () => {
-  it("lists each series with its chapter count, and coming soon when it has none", async () => {
-    getPublishedSupabasePosts.mockResolvedValue([caching, queues]);
-    const { container } = render(await SeriesIndexPage());
+describe("the series on /blog", () => {
+  it("lists each series with its chapter count, and coming soon when it has none", () => {
+    // Articles are in the list /blog passes on, and count for nothing here.
+    const { container } = render(<SeriesList posts={[caching, queues, newNote]} />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Series" })).toBeInTheDocument();
-    expect(screen.getByText("2 series")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Series" })).toBeInTheDocument();
+    // /series redirects to this anchor.
+    expect(container.querySelector("#series")).not.toBeNull();
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(2);
@@ -92,23 +93,15 @@ describe("/series", () => {
     expect(javaCore.getByText(/^Hiểu Java từ bản chất/)).toBeInTheDocument();
 
     // The subtitle is page copy and stays as written (it holds the word
-    // "chương"); every other piece of text on the page is English.
+    // "chương"); every other piece of text in the section is English.
     expect(screen.getByText(INDEX_SUBTITLE)).toBeInTheDocument();
     expect(container.textContent?.replace(INDEX_SUBTITLE, "")).not.toMatch(VIETNAMESE_LABELS);
   });
 
-  it("says 1 chapter, not 1 chapters", async () => {
-    getPublishedSupabasePosts.mockResolvedValue([caching]);
-    render(await SeriesIndexPage());
+  it("says 1 chapter, not 1 chapters", () => {
+    render(<SeriesList posts={[caching]} />);
     expect(screen.getByText("1 chapter")).toBeInTheDocument();
     expect(screen.queryByText("1 chapters")).toBeNull();
-  });
-
-  it("is a page frame with no reveal class", async () => {
-    getPublishedSupabasePosts.mockResolvedValue([caching]);
-    const { container } = render(await SeriesIndexPage());
-    expect(container.firstElementChild).toHaveClass("page-frame");
-    expect(container.querySelector(".reveal")).toBeNull();
   });
 });
 

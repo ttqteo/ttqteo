@@ -28,6 +28,9 @@ const nextConfig: NextConfig = {
       dynamic: 30,
       static: 300,
     },
+    // The repo sits on a hard disk, where reading and compacting a multi-GB
+    // dev cache kept the disk saturated. Set back to true on an SSD.
+    turbopackFileSystemCacheForDev: false,
   },
   // The Allow page must not be put in a frame: a page that frames it could
   // place its own button over Allow. `frame-ancestors` is the current form and
@@ -47,6 +50,10 @@ const nextConfig: NextConfig = {
   // Permanent so existing links and search results follow to the new hub.
   async redirects() {
     return [
+      // The series list and the lab left the menu: the series close /blog, and
+      // the lab's one entry is a project.
+      { source: "/series", destination: "/blog#series", permanent: true },
+      { source: "/lab", destination: "/projects", permanent: true },
       {
         source: "/system-design",
         destination: "/series/system-design",

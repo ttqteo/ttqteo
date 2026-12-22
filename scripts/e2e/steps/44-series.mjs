@@ -1,5 +1,5 @@
-// The series pages in the new style: /series (one Written row per series, the
-// chapter count in the date column), a series hub (serif section headings, its
+// The series in the new style: the section at the end of /blog (one Written row
+// per series, the chapter count in the date column; /series redirects to it), a series hub (serif section headings, its
 // chapters as rows numbered by section, then the field notes) and the hub of a
 // series with no chapters. The fake holds two `system-design` chapters in one
 // section and one field note tagged `system-design`; `java-core` has nothing.
@@ -14,7 +14,7 @@ const CACHING_DESCRIPTION = "The first chapter of the fake series: why a cache h
 const QUEUES_DESCRIPTION = "The second chapter of the fake series: how a queue evens out a burst.";
 
 // Interface labels the page used to carry in Vietnamese. The subtitle of
-// /series is page copy and keeps the word "chương", so this is only used on
+// the section is page copy and keeps the word "chương", so this is only used on
 // the hubs.
 const OLD_LABELS = /sắp có|Chưa có|Bài viết kinh nghiệm/;
 
@@ -28,16 +28,16 @@ export const steps = [
       const { page, baseUrl } = ctx;
 
       await shootLooks(ctx, "series-index", {
-        path: "/series",
+        path: "/blog",
         async ready(p) {
-          await p.getByRole("heading", { level: 1, name: "Series" }).waitFor();
+          await p.getByRole("heading", { level: 2, name: "Series" }).waitFor();
           await p.getByText("System Design", { exact: true }).waitFor();
         },
       });
 
       await page.goto(`${baseUrl}/series`);
-      await page.getByRole("heading", { level: 1, name: "Series" }).waitFor();
-      await page.getByText("2 series", { exact: true }).waitFor();
+      await page.getByRole("heading", { level: 2, name: "Series" }).waitFor();
+      assert.equal(new URL(page.url()).pathname, "/blog", "/series leads to /blog");
 
       // The date column holds the count of chapters, or `coming soon`.
       const systemDesign = row(page, "System Design");

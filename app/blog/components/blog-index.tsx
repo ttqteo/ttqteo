@@ -77,6 +77,12 @@ export function BlogIndex({ rows }: { rows: PostRow[] }) {
     return () => window.removeEventListener("popstate", sync);
   }, []);
 
+  // The loading skeleton can still be up when the browser looks for the anchor
+  // of /blog#series, so go there once the page itself has arrived.
+  useEffect(() => {
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, []);
+
   // A deep link can name a page past the end of a filtered list.
   const page = Math.min(currentPage, totalPages);
 

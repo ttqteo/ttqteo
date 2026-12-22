@@ -1,4 +1,5 @@
 import { PageFrame, PageTitle } from "@/components/page-frame";
+import { SeriesList } from "@/components/series-list";
 import { countPosts, pickFeatured, toPostRow } from "@/lib/index-entries";
 import { getBlogReadMinutes } from "@/lib/markdown";
 import { getPublishedPosts, getPublishedSupabasePostBySlug, type UnifiedPost } from "@/lib/posts";
@@ -26,7 +27,8 @@ async function minutesToRead(post: UnifiedPost): Promise<number | undefined> {
 }
 
 export default async function BlogIndexPage() {
-  const posts = (await getPublishedPosts()).filter((p) => p.type === "article");
+  const published = await getPublishedPosts();
+  const posts = published.filter((p) => p.type === "article");
   const rows = posts.map(toPostRow);
 
   // The client list features the same post, by the same rule; this only adds
@@ -44,6 +46,7 @@ export default async function BlogIndexPage() {
         subtitle="Ghi chép về lập trình, AI và chuyện đi học lại."
       />
       <BlogIndex rows={rows} />
+      <SeriesList posts={published} />
     </PageFrame>
   );
 }

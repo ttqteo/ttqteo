@@ -1,4 +1,4 @@
-// About, lab, projects, research and the 404 page: the pages that take home's
+// About, projects, research and the 404 page: the pages that take home's
 // style without a list of posts. Each is shot in the four looks (wide and
 // narrow, light and dark) and then checked for what the restyle could break.
 // /about is the one with a structure of its own: it hides the shared footer and
@@ -8,9 +8,6 @@ import { shootLooks } from "../looks.mjs";
 
 const heading = (page, name, level = 1) => page.getByRole("heading", { level, name, exact: true });
 
-// IndexTable sets the row as <span><span>[experiment]</span>mindmap renderer</span>
-// inside one link, so an exact text match on the title never lands: the element's
-// own text is "[experiment]mindmap renderer". The link's name holds the title.
 const mindmapRow = (page) => page.getByRole("link", { name: /mindmap renderer/ });
 
 export const steps = [
@@ -62,27 +59,14 @@ export const steps = [
   },
 
   {
-    name: "lab-page",
-    async run(ctx) {
-      const { page } = ctx;
-
-      await shootLooks(ctx, "lab", {
-        path: "/lab",
-        async ready(p) {
-          await heading(p, "Lab & Research").waitFor();
-          await mindmapRow(p).waitFor();
-        },
-      });
-
-      await mindmapRow(page).waitFor();
-      assert.equal(await mindmapRow(page).count(), 1, "the lab lists the mindmap renderer once");
-    },
-  },
-
-  {
     name: "projects-and-research",
     async run(ctx) {
-      const { page } = ctx;
+      const { page, baseUrl } = ctx;
+
+      // The lab moved here: its old address leads to the page that lists it.
+      await page.goto(`${baseUrl}/lab`);
+      assert.equal(new URL(page.url()).pathname, "/projects", "/lab leads to /projects");
+      assert.equal(await mindmapRow(page).count(), 1, "projects list the mindmap renderer once");
 
       await shootLooks(ctx, "projects page", {
         path: "/projects",

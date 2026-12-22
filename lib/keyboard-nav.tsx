@@ -7,9 +7,7 @@ const ROUTES: Record<string, string> = {
   h: "/",
   p: "/projects",
   b: "/blog",
-  l: "/lab",
   r: "/research",
-  s: "/series",
   a: "/about",
 };
 
