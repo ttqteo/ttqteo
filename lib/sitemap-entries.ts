@@ -1,3 +1,4 @@
+import { paperSlugs } from "@/data/papers";
 import { GUIDE_SERIES, hasTag } from "@/lib/guides";
 import type { UnifiedPost } from "@/lib/posts";
 
@@ -18,6 +19,7 @@ const STATIC_PATHS = [
   "/tags",
   "/lab",
   "/mindmap",
+  ...paperSlugs.map((slug) => `/research/${slug}`),
 ];
 
 export type SitemapEntry = { url: string; lastModified?: string };

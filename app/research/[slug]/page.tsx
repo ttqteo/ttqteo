@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { PaperPage } from "@/components/paper/paper-page";
+import { getPaperDetail, paperSlugs } from "@/data/papers";
+import { publications } from "@/data/research";
+
+type PageProps = { params: Promise<{ slug: string }> };
+
+export function generateStaticParams() {
+  return paperSlugs.map((slug) => ({ slug }));
+}
+
+async function loadPaper(params: PageProps["params"]) {
+  const { slug } = await params;
+  const publication = publications.find((p) => p.id === slug);
+  const detail = getPaperDetail(slug);
+  if (!publication || !detail) notFound();
+  return { publication, detail };
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { publication, detail } = await loadPaper(params);
+  return { title: publication.title, description: detail.description };
+}
+
+export default async function ResearchPaperPage({ params }: PageProps) {
+  return <PaperPage {...await loadPaper(params)} />;
+}
