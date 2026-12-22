@@ -16,8 +16,8 @@ export const revalidate = 300;
 
 /**
  * The homepage is a sequence of full-bleed scenes, not a reading column: the
- * name, the two sides of the work side by side, then experience, projects,
- * research, writing, and the way to get in touch.
+ * name, the two sides of the work side by side, then research, experience,
+ * projects, writing, and the way to get in touch.
  *
  * `.home-scenes` is what tells globals.css to drop the shell's reading
  * container and hide the shared navbar and footer — this page carries its own
@@ -50,9 +50,9 @@ export default async function Home() {
         <SceneBar />
         <NameScene />
         <Diptych />
+        <ResearchScene entries={publications.slice(0, 3)} />
         <ExperienceScene />
         <BuiltScene entries={featured} total={allProjects.length} />
-        <ResearchScene entries={publications.slice(0, 3)} />
         <WrittenScene entries={written} total={articles.length} />
         <ContactScene />
       </RevealRoot>

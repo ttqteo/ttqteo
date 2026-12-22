@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Scene, SceneHead } from "./Scene";
 
 /**
- * Scene four: three projects, one band each.
+ * Scene five: three projects, one band each.
  *
  * `tagline` rather than `description`: the index on /projects wants the full
  * paragraph, this page wants the one line that says what the thing is. The

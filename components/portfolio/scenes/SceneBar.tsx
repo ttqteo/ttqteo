@@ -10,10 +10,10 @@ import Link from "next/link";
  * The full site menu is still one click away on every other page.
  */
 const SECTIONS = [
+  { id: "research", label: "research" },
   { id: "experience", label: "experience" },
   { id: "built", label: "built" },
-  { id: "research", label: "research" },
-  { id: "written", label: "written" },
+  { id: "blog", label: "blog" },
   { id: "contact", label: "contact" },
 ];
 

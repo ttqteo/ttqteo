@@ -9,7 +9,7 @@ const ROW =
 const GUTTER_LABEL = "font-mono text-xs tabular-nums text-muted-foreground sm:pt-2";
 
 /**
- * Scene five: the research side. It opens with the question the work asks, so
+ * Scene three: the research side. It opens with the question the work asks, so
  * the scene says something before any paper is accepted. Accepted papers
  * follow it.
  */

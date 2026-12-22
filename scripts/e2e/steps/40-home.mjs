@@ -14,14 +14,14 @@ export const steps = [
       await shootLooks(ctx, "home", {
         path: "/",
         async ready(p) {
-          await p.getByRole("heading", { name: "Written", exact: true }).waitFor();
+          await p.getByRole("heading", { name: "Blog", exact: true }).waitFor();
           await p.getByRole("heading", { name: "Say hello", exact: true }).waitFor();
         },
       });
 
       // The three newest articles, each a link into the blog.
-      const rows = page.locator("#written ul > li > a");
-      assert.equal(await rows.count(), 3, "the Written scene lists three posts");
+      const rows = page.locator("#blog ul > li > a");
+      assert.equal(await rows.count(), 3, "the Blog scene lists three posts");
       for (const href of await rows.evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
         assert.match(href ?? "", /^\/blog\/.+/, `a Written row must link into /blog, got ${href}`);
       }

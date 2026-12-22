@@ -2,7 +2,7 @@ import { roles } from "@/data/experience";
 import { Scene, SceneHead } from "./Scene";
 
 /**
- * Scene three: the work history the site has never carried.
+ * Scene four: the work history the site has never carried.
  *
  * One sentence a role, not a bullet list: the CV is where the detail belongs,
  * and a recruiter reading this page wants the shape of five years in ten
