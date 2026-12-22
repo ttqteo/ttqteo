@@ -85,7 +85,7 @@ export const steps = [
           await p.getByText(/^last updated /).waitFor();
         },
       });
-      await heading(page, "In brief", 2).waitFor();
+      await heading(page, "Publications", 2).waitFor();
     },
   },
 

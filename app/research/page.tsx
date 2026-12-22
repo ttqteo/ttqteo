@@ -6,7 +6,6 @@ import {
 import {
   RESEARCH_UPDATED,
   SELF,
-  brief,
   publications,
   reviewLine,
   service,
@@ -33,21 +32,11 @@ export default function ResearchPage() {
             evaluation methodology around both.
             <span className="mt-3 block font-mono text-xs text-muted-foreground/70">
               last updated {RESEARCH_UPDATED}
+              {reviewLine && ` · ${reviewLine}`}
             </span>
           </>
         }
       />
-
-      <section className="mb-12">
-        <SectionHeader title="In brief" />
-        <div className="border-t border-border/60 pt-6">
-          <p className="text-2xl leading-snug">{brief.question}</p>
-          <p className="mt-3 leading-relaxed text-muted-foreground">{brief.body}</p>
-          {reviewLine && (
-            <p className="mt-4 font-mono text-xs text-muted-foreground">{reviewLine}</p>
-          )}
-        </div>
-      </section>
 
       {publications.length > 0 && (
         <section className="mb-12">

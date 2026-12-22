@@ -1,4 +1,4 @@
-import { brief, reviewLine } from "./research";
+import { RESEARCH_YEARS, reviewLine } from "./research";
 
 /**
  * The Experience timeline on the homepage.
@@ -74,7 +74,7 @@ export const lanes: Lane[] = [
     label: "Researcher",
     headline: "Research on the software supply chain.",
     body: "Master's in IT at UIT–VNU, on the risks that come in with third-party code.",
-    meta: [brief.years, reviewLine].filter(Boolean).join("\n"),
+    meta: [RESEARCH_YEARS, reviewLine].filter(Boolean).join("\n"),
     cta: "read the research →",
     href: "#research",
   },
