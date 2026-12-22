@@ -3,7 +3,7 @@ import { GUTTER } from "@/components/portfolio/scenes/Scene";
 import { ModeToggle } from "@/components/theme-toggle";
 import { SheetClose } from "@/components/ui/sheet";
 import Anchor from "./anchor";
-import { SheetLeftbar } from "./leftbar";
+import { SheetLeftbar } from "./sheet-leftbar";
 
 export const NAVLINKS = [
   { title: "projects", href: "/projects" },

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { SheetLeftbar } from "@/components/leftbar";
+import { SheetLeftbar } from "@/components/sheet-leftbar";
 
 describe("SheetLeftbar trigger", () => {
   it("is a button labelled menu", () => {
