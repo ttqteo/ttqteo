@@ -32,11 +32,9 @@ afterEach(() => {
 });
 
 describe("the paper data", () => {
-  it("has a publication entry for every detail page, and the same status", () => {
+  it("has a publication entry for every detail page", () => {
     for (const slug of paperSlugs) {
-      const entry = publications.find((p) => p.id === slug);
-      expect(entry).toBeDefined();
-      expect(getPaperDetail(slug)!.status.en).toBe(entry!.status);
+      expect(publications.find((p) => p.id === slug)).toBeDefined();
     }
   });
 
@@ -145,6 +143,17 @@ describe("the language switch", () => {
     expect(container).toHaveTextContent(detail.summary.vi);
     act(() => root.unmount());
     container.remove();
+  });
+});
+
+describe("the data charts", () => {
+  it("has parts that add up to the number in each title", () => {
+    const shares = detail.chapters.flatMap((c) => c.blocks).find((b) => b.kind === "shares")!;
+    for (const { title, parts } of shares.bars) {
+      const total = parts.reduce((sum, part) => sum + part.value, 0);
+      expect(parseInt(title.en, 10)).toBe(total);
+      expect(parseInt(title.vi, 10)).toBe(total);
+    }
   });
 });
 

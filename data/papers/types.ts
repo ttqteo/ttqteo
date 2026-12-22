@@ -12,12 +12,44 @@ export type PipelineStepId =
   | "confirmed"
   | "reflect";
 
+/** What one run of an input does; "any" when the verdict does not depend on it. */
+export type Outcome = "triggers" | "silent" | "any";
+
+/** How strongly a part of a bar stands out; "out" is what the study leaves out. */
+export type Tone = "strong" | "soft" | "plain" | "out";
+
 /** What a chapter is made of. A new chapter needs only data in these shapes. */
 export type Block =
   | { kind: "text"; text: Text }
   | { kind: "list"; items: Text[] }
   | { kind: "table"; head: Text[]; rows: Text[][] }
   | { kind: "pipeline"; steps: Record<PipelineStepId, { label: Text; text: Text }> }
+  | { kind: "sources"; parts: Text[]; total: Text; caption: Text }
+  | {
+      kind: "swap";
+      llm: Text;
+      code: Text;
+      roles: { name: Text; job: Text; llm: Text; code: Text }[];
+      caption: Text;
+    }
+  | {
+      kind: "verdicts";
+      head: Text[];
+      rows: { vulnerable: Outcome; patched: Outcome; proof?: boolean; verdict: Text; why: Text }[];
+      caption: Text;
+    }
+  | {
+      kind: "defects";
+      pollution: { input: Text; target: Text; effect: Text };
+      traversal: { input: Text; folder: Text; effect: Text };
+      caption: Text;
+    }
+  | {
+      kind: "shares";
+      /** Each bar is one whole; its parts add up to the number in its title. */
+      bars: { title: Text; parts: { label: Text; note?: Text; value: number; tone: Tone }[] }[];
+      caption: Text;
+    }
   | { kind: "citation"; bibtex: string };
 
 export interface Chapter {
@@ -34,7 +66,6 @@ export interface Chapter {
  * in data/research.ts and are not repeated here.
  */
 export interface PaperDetail {
-  status: Text;
   /** Page metadata, English only. */
   description: string;
   summary: Text;

@@ -1,17 +1,19 @@
 import type { PaperDetail } from "./types";
 
 /**
- * No results here before the final paper (camera-ready, 2027-01-25): no counts
+ * The sizes of the data sets are fine to show; they come from the paper's setup
+ * section. No results here before the final paper (camera-ready, 2027-01-25): no counts
  * of confirmed advisories, no comparison with other tools, no sentence that
  * states the finding. When they are ready, add a chapter and drop `notice`.
  */
 export const aamas2027Findings: PaperDetail = {
-  status: { en: "To appear", vi: "Sắp xuất bản" },
   description:
     "How much does the LLM add when an AI pipeline proves that a vulnerability is real? The question, the DeltaPoV pipeline and the test method, in plain words.",
+  // The first part of the paper's abstract, lightly shortened. Put the full abstract
+  // here with the final paper.
   summary: {
-    en: "Some AI tools can write a working proof that a known vulnerability is real. They combine an LLM with ordinary code, so their success does not tell us which part did the work. We built such a pipeline, DeltaPoV, and replaced the LLM with plain code in each of its roles to measure what the LLM adds.",
-    vi: "Một số công cụ AI có thể tự viết bằng chứng cho thấy một lỗ hổng đã biết là có thật. Chúng kết hợp LLM với code thông thường, nên tỉ lệ thành công không cho biết phần nào đã làm nên kết quả. Chúng tôi xây dựng một pipeline như vậy, tên là DeltaPoV, rồi thay LLM bằng code thường ở từng vai trò để đo xem LLM đóng góp bao nhiêu.",
+    en: "Agentic pipelines use large language models (LLMs) to reproduce disclosed software vulnerabilities by generating a proof of vulnerability (PoV), an input that makes the defect observable. These systems are typically evaluated by an overall success rate, which does not separate how much success comes from the LLM and how much from the defect classes themselves. We examine this question on a pipeline for npm packages that takes an advisory's fix commit and vulnerable version as input. A script runs a plan-implement-execute-reflect loop, and a single LLM plays three roles: it states which inputs should trigger the defect (constraint), writes concrete inputs (input writing), and repairs failed attempts (repair). For each role we replace the LLM with a deterministic control, code that does the same job without an LLM. A PoV counts only if it triggers the defect on the vulnerable version and fails on the patched one.",
+    vi: "Các pipeline dạng agent dùng mô hình ngôn ngữ lớn (LLM) để tái hiện những lỗ hổng phần mềm đã công bố, bằng cách tạo ra một proof of vulnerability (PoV), tức là một input làm cho lỗi bộc lộ ra. Các hệ thống này thường được đánh giá bằng một tỉ lệ thành công chung, và con số đó không tách được bao nhiêu phần thành công đến từ LLM, bao nhiêu phần đến từ chính các loại lỗi. Chúng tôi xem xét câu hỏi này trên một pipeline cho các package npm, nhận đầu vào là fix commit và phiên bản có lỗ hổng của một advisory. Một script chạy vòng lặp plan-implement-execute-reflect, trong đó một LLM duy nhất đảm nhận ba vai trò: nêu những input nào sẽ kích hoạt lỗi (ràng buộc), viết input cụ thể (viết input), và sửa những lần thử thất bại (sửa). Ở mỗi vai trò, chúng tôi thay LLM bằng một đối chứng tất định, tức là code làm cùng việc đó mà không dùng LLM. Một PoV chỉ được tính nếu nó kích hoạt lỗi trên bản có lỗ hổng và thất bại trên bản đã vá.",
   },
   notice: {
     en: "Results will be added here with the final paper.",
@@ -72,6 +74,20 @@ export const aamas2027Findings: PaperDetail = {
           text: {
             en: "That number covers the whole tool. The LLM, the code around it, the kind of defect and plain luck can all affect it. To know what the LLM adds, we have to run the same tool without it and compare.",
             vi: "Con số đó phản ánh cả công cụ. LLM, phần code xung quanh, loại lỗi và cả may rủi đều có thể ảnh hưởng đến nó. Muốn biết LLM đóng góp gì, ta phải chạy chính công cụ đó khi không có LLM rồi so sánh.",
+          },
+        },
+        {
+          kind: "sources",
+          parts: [
+            { en: "The LLM", vi: "LLM" },
+            { en: "The code around it", vi: "Phần code xung quanh" },
+            { en: "The kind of defect", vi: "Loại lỗi" },
+            { en: "Plain luck", vi: "May rủi" },
+          ],
+          total: { en: "One success rate", vi: "Một tỉ lệ thành công" },
+          caption: {
+            en: "Four things end up in one number. This paper asks about the first.",
+            vi: "Bốn yếu tố cùng dồn vào một con số. Bài báo này hỏi về yếu tố đầu tiên.",
           },
         },
       ],
@@ -166,47 +182,48 @@ export const aamas2027Findings: PaperDetail = {
           },
         },
         {
-          kind: "table",
-          head: [
-            { en: "Role", vi: "Vai trò" },
-            { en: "With the LLM", vi: "Dùng LLM" },
-            { en: "Plain code", vi: "Code thường" },
-          ],
-          rows: [
-            [
-              {
-                en: "Constraint: which inputs should trigger the defect",
-                vi: "Ràng buộc: những input nào có thể kích hoạt lỗi",
+          kind: "swap",
+          llm: { en: "With the LLM", vi: "Dùng LLM" },
+          code: { en: "Plain code", vi: "Code thường" },
+          roles: [
+            {
+              name: { en: "Constraint", vi: "Ràng buộc" },
+              job: {
+                en: "Which inputs should trigger the defect",
+                vi: "Những input nào có thể kích hoạt lỗi",
               },
-              {
+              llm: {
                 en: "Reads the source, writes the call and a generator",
                 vi: "Đọc mã nguồn, viết lời gọi và generator",
               },
-              {
+              code: {
                 en: "A rule mined from the patch, or none",
                 vi: "Quy tắc rút ra từ bản vá, hoặc không dùng quy tắc",
               },
-            ],
-            [
-              { en: "Input writing: the concrete input", vi: "Viết input: input cụ thể để chạy" },
-              { en: "Writes the input", vi: "Viết input" },
-              { en: "A generator with a fixed seed", vi: "Generator với seed cố định" },
-            ],
-            [
-              {
-                en: "Repair: what to change after a failure",
-                vi: "Sửa: cần đổi gì sau khi thất bại",
-              },
-              {
+            },
+            {
+              name: { en: "Input writing", vi: "Viết input" },
+              job: { en: "The concrete input to run", vi: "Input cụ thể để chạy" },
+              llm: { en: "Writes the input", vi: "Tự viết ra input" },
+              code: { en: "A generator with a fixed seed", vi: "Generator với seed cố định" },
+            },
+            {
+              name: { en: "Repair", vi: "Sửa" },
+              job: { en: "What to change after a failure", vi: "Cần đổi gì sau khi thất bại" },
+              llm: {
                 en: "Proposes new inputs or a new call",
                 vi: "Đề xuất input mới hoặc lời gọi mới",
               },
-              {
+              code: {
                 en: "Tries the available options in turn",
                 vi: "Thử lần lượt các lựa chọn có sẵn",
               },
-            ],
+            },
           ],
+          caption: {
+            en: "Each role has two versions, and the experiments swap one for the other.",
+            vi: "Mỗi vai trò có hai phiên bản, và các thí nghiệm đổi phiên bản này lấy phiên bản kia.",
+          },
         },
       ],
     },
@@ -239,6 +256,39 @@ export const aamas2027Findings: PaperDetail = {
           ],
         },
         {
+          kind: "verdicts",
+          head: [
+            { en: "Vulnerable version", vi: "Bản có lỗ hổng" },
+            { en: "Patched version", vi: "Bản đã vá" },
+            { en: "Verdict", vi: "Kết luận" },
+          ],
+          rows: [
+            {
+              vulnerable: "triggers",
+              patched: "silent",
+              proof: true,
+              verdict: { en: "Counts as a proof", vi: "Được tính là bằng chứng" },
+              why: { en: "The patch stops it.", vi: "Bản vá chặn được input này." },
+            },
+            {
+              vulnerable: "triggers",
+              patched: "triggers",
+              verdict: { en: "Rejected: works anywhere", vi: "Loại: bản nào cũng chạy" },
+              why: { en: "It says nothing about the defect.", vi: "Không nói lên điều gì về lỗi." },
+            },
+            {
+              vulnerable: "silent",
+              patched: "any",
+              verdict: { en: "Rejected: no defect", vi: "Loại: không có lỗi" },
+              why: { en: "The package was not affected.", vi: "Package không bị ảnh hưởng." },
+            },
+          ],
+          caption: {
+            en: "Only one combination of outcomes counts.",
+            vi: "Chỉ một tổ hợp kết quả được chấp nhận.",
+          },
+        },
+        {
           kind: "text",
           text: {
             en: "Each experiment swaps the LLM for plain code in a role. The oracle, the seed and the time budget stay the same.",
@@ -255,6 +305,77 @@ export const aamas2027Findings: PaperDetail = {
       ],
     },
     {
+      id: "data",
+      title: { en: "The data", vi: "Dữ liệu" },
+      summary: {
+        en: "The advisories come from SecBench.js, a public benchmark of npm vulnerabilities.",
+        vi: "Các advisory lấy từ SecBench.js, một benchmark công khai về lỗ hổng npm.",
+      },
+      blocks: [
+        {
+          kind: "text",
+          text: {
+            en: "We built the pipeline on one set of advisories and froze it. Only then did we run the held-out set, to see whether the results carry over to packages the pipeline had not seen.",
+            vi: "Chúng tôi xây dựng pipeline trên một tập advisory rồi đóng băng nó. Sau đó mới chạy tập held-out, để xem kết quả có còn đúng với những package mà pipeline chưa từng gặp hay không.",
+          },
+        },
+        {
+          kind: "shares",
+          bars: [
+            {
+              title: { en: "141 advisories in the benchmark", vi: "141 advisory trong benchmark" },
+              parts: [
+                {
+                  label: { en: "Development set", vi: "Tập phát triển" },
+                  note: { en: "Used to build the pipeline", vi: "Dùng để xây dựng pipeline" },
+                  value: 61,
+                  tone: "strong",
+                },
+                {
+                  label: { en: "Held-out set", vi: "Tập held-out" },
+                  note: {
+                    en: "Prototype pollution, run after the freeze",
+                    vi: "Prototype pollution, chạy sau khi đóng băng",
+                  },
+                  value: 21,
+                  tone: "soft",
+                },
+                {
+                  label: { en: "Command-injection set", vi: "Tập command injection" },
+                  note: {
+                    en: "A separate set, not covered on this page",
+                    vi: "Một tập riêng, trang này không trình bày",
+                  },
+                  value: 22,
+                  tone: "plain",
+                },
+                {
+                  label: { en: "Left out", vi: "Bị loại" },
+                  note: {
+                    en: "Mostly a patch that is not JavaScript, a fix commit we could not fetch, a shared CVE or an unclear source",
+                    vi: "Chủ yếu do bản vá không phải JavaScript, không tải được fix commit, trùng CVE hoặc nguồn gốc không rõ",
+                  },
+                  value: 37,
+                  tone: "out",
+                },
+              ],
+            },
+            {
+              title: { en: "61 advisories in the development set", vi: "61 advisory trong tập phát triển" },
+              parts: [
+                { label: { en: "Prototype pollution", vi: "Prototype pollution" }, value: 52, tone: "strong" },
+                { label: { en: "Path traversal", vi: "Path traversal" }, value: 9, tone: "soft" },
+              ],
+            },
+          ],
+          caption: {
+            en: "These are the sizes of the sets, not results.",
+            vi: "Đây là kích thước các tập dữ liệu, không phải kết quả.",
+          },
+        },
+      ],
+    },
+    {
       id: "limits",
       title: { en: "Scope and limits", vi: "Phạm vi và giới hạn" },
       summary: {
@@ -262,6 +383,23 @@ export const aamas2027Findings: PaperDetail = {
         vi: "Nghiên cứu xét hai loại lỗi trong các package npm, trên một pipeline duy nhất.",
       },
       blocks: [
+        {
+          kind: "defects",
+          pollution: {
+            input: { en: "A crafted key", vi: "Key được tạo có chủ đích" },
+            target: { en: "The shared prototype", vi: "Prototype dùng chung" },
+            effect: { en: "Every object inherits the change", vi: "Mọi object đều kế thừa thay đổi" },
+          },
+          traversal: {
+            input: { en: "A crafted path", vi: "Đường dẫn được tạo có chủ đích" },
+            folder: { en: "Allowed folder", vi: "Thư mục cho phép" },
+            effect: { en: "The path leaves its folder", vi: "Đường dẫn thoát khỏi thư mục" },
+          },
+          caption: {
+            en: "The two kinds of defect in the study. The names in the boxes are made up.",
+            vi: "Hai loại lỗi trong nghiên cứu. Tên trong các ô chỉ là ví dụ.",
+          },
+        },
         {
           kind: "list",
           items: [
@@ -289,8 +427,8 @@ export const aamas2027Findings: PaperDetail = {
       id: "cite",
       title: { en: "How to cite", vi: "Cách trích dẫn" },
       summary: {
-        en: "The paper is to appear, so this entry has no DOI or page numbers yet.",
-        vi: "Bài báo sắp xuất bản, nên mục trích dẫn này chưa có DOI và số trang.",
+        en: "This entry has no DOI or page numbers yet.",
+        vi: "Mục trích dẫn này chưa có DOI và số trang.",
       },
       blocks: [
         {

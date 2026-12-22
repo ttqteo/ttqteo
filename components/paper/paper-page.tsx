@@ -5,6 +5,7 @@ import type { Publication } from "@/components/portfolio/PublicationList";
 import type { Block, Chapter, Lang, PaperDetail } from "@/data/papers/types";
 import { cn } from "@/lib/utils";
 import { CopyCitation } from "./copy-citation";
+import { DefectsFigure, SharesFigure, SourcesFigure, SwapFigure, VerdictsFigure } from "./figures";
 import { PaperOutline } from "./paper-outline";
 import { PipelineDiagram } from "./pipeline-diagram";
 import { usePaperLang } from "./use-paper-lang";
@@ -85,8 +86,7 @@ function PaperHeader({
 }) {
   return (
     <header className="pb-14 pt-8 lg:pt-0">
-      <p className="font-mono text-xs text-brand">{detail.status[lang]}</p>
-      <h1 lang="en" className="mt-4 text-balance font-serif text-lane font-light">
+      <h1 lang="en" className="text-balance font-serif text-lane font-light">
         {publication.title}
       </h1>
       {publication.authors && (
@@ -169,6 +169,16 @@ function BlockView({ block, lang }: { block: Block; lang: Lang }) {
       );
     case "pipeline":
       return <PipelineDiagram steps={block.steps} lang={lang} />;
+    case "sources":
+      return <SourcesFigure block={block} lang={lang} />;
+    case "swap":
+      return <SwapFigure block={block} lang={lang} />;
+    case "verdicts":
+      return <VerdictsFigure block={block} lang={lang} />;
+    case "defects":
+      return <DefectsFigure block={block} lang={lang} />;
+    case "shares":
+      return <SharesFigure block={block} lang={lang} />;
     case "citation":
       return <CopyCitation bibtex={block.bibtex} lang={lang} />;
   }

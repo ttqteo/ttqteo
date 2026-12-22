@@ -35,8 +35,8 @@ export const publications: Publication[] = [
     // Findings is its own volume, apart from the Proceedings: keep the full name.
     venue: "Findings of AAMAS 2027",
     year: 2027,
-    status: "To appear",
-    note: "When an AI pipeline proves that a vulnerability is real, how much of the work does the LLM do? We replace the LLM with plain code in each of its roles and compare the results.",
+    // The first two sentences of the paper's abstract.
+    note: "Agentic pipelines use large language models (LLMs) to reproduce disclosed software vulnerabilities by generating a proof of vulnerability (PoV), an input that makes the defect observable. These systems are typically evaluated by an overall success rate, which does not separate how much success comes from the LLM and how much from the defect classes themselves.",
   },
 ];
 
