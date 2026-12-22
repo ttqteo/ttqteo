@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 
 const CONTENTS: Text = { en: "On this page", vi: "Trong trang này" };
 
+/** The page's h1. The outline repeats its text once it has scrolled away. */
+export const TITLE_ID = "paper-title";
+
 /** A chapter is current once its top passes this line, in px from the window's top. */
 const READING_LINE = 160;
 
@@ -46,12 +49,30 @@ function useCurrentChapter(chapters: Chapter[]) {
   return [current, pin] as const;
 }
 
+/** True once the h1 is above the window, under the site bar. */
+function useTitleGone() {
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const title = document.getElementById(TITLE_ID);
+    if (!title) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setGone(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      { rootMargin: "-56px 0px 0px 0px" },
+    );
+    observer.observe(title);
+    return () => observer.disconnect();
+  }, []);
+  return gone;
+}
+
 /**
  * The chapters of the page: a sticky list on the left from `lg` up, and under
- * that a sticky button that opens the same list.
+ * that a sticky button that opens the same list. Both name the paper once its
+ * title has scrolled away.
  */
-export function PaperOutline({ chapters, lang }: { chapters: Chapter[]; lang: Lang }) {
+export function PaperOutline({ title, chapters, lang }: { title?: string; chapters: Chapter[]; lang: Lang }) {
   const [current, pin] = useCurrentChapter(chapters);
+  const titleGone = useTitleGone() && !!title;
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const index = chapters.findIndex((c) => c.id === current);
@@ -77,9 +98,18 @@ export function PaperOutline({ chapters, lang }: { chapters: Chapter[]; lang: La
         onClick={() => setOpen(!open)}
         className="flex min-h-12 w-full items-center gap-3 text-left text-sm lg:hidden"
       >
-        <span className="shrink-0 font-mono text-xs text-muted-foreground">{CONTENTS[lang]}</span>
-        <span className="min-w-0 flex-1 truncate">
-          {index + 1}. {chapters[index]?.title[lang]}
+        <span className={cn("shrink-0 font-mono text-xs text-muted-foreground", titleGone && "sr-only")}>
+          {CONTENTS[lang]}
+        </span>
+        <span className="min-w-0 flex-1">
+          {titleGone && (
+            <span lang="en" className="block truncate text-xs leading-4 text-muted-foreground">
+              {title}
+            </span>
+          )}
+          <span className="block truncate leading-5">
+            {index + 1}. {chapters[index]?.title[lang]}
+          </span>
         </span>
         <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
@@ -91,6 +121,20 @@ export function PaperOutline({ chapters, lang }: { chapters: Chapter[]; lang: La
           !open && "hidden",
         )}
       >
+        <div
+          className={cn(
+            "hidden transition-[grid-template-rows,opacity] duration-200 motion-reduce:transition-none lg:grid",
+            titleGone ? "grid-rows-[1fr] opacity-100" : "invisible grid-rows-[0fr] opacity-0",
+          )}
+        >
+          <a
+            href={`#${TITLE_ID}`}
+            lang="en"
+            className="min-h-0 overflow-hidden font-serif text-base leading-snug transition-colors hover:text-brand"
+          >
+            <span className="block pb-5">{title}</span>
+          </a>
+        </div>
         <p className="mb-3 hidden font-mono text-xs text-muted-foreground lg:block">{CONTENTS[lang]}</p>
         <ol>
           {chapters.map((chapter, i) => (

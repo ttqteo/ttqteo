@@ -2,11 +2,11 @@
 
 import { BackLink, PageFrame } from "@/components/page-frame";
 import type { Publication } from "@/components/portfolio/PublicationList";
-import type { Block, Chapter, Lang, PaperDetail } from "@/data/papers/types";
+import type { Block, Chapter, Lang, PaperDetail, Text } from "@/data/papers/types";
 import { cn } from "@/lib/utils";
 import { CopyCitation } from "./copy-citation";
 import { DefectsFigure, SharesFigure, SourcesFigure, SwapFigure, VerdictsFigure } from "./figures";
-import { PaperOutline } from "./paper-outline";
+import { PaperOutline, TITLE_ID } from "./paper-outline";
 import { PipelineDiagram } from "./pipeline-diagram";
 import { usePaperLang } from "./use-paper-lang";
 
@@ -14,6 +14,9 @@ const LANGS: { lang: Lang; label: string; name: string }[] = [
   { lang: "en", label: "EN", name: "English" },
   { lang: "vi", label: "VI", name: "Tiếng Việt" },
 ];
+
+/** The page has only part of the abstract until the final paper is out. */
+const ABSTRACT: Text = { en: "From the abstract", vi: "Trích phần tóm tắt" };
 
 /**
  * The detail page of a paper. All copy comes from `detail` in both languages;
@@ -37,7 +40,7 @@ export function PaperPage({
         </div>
 
         <div className="grid grid-cols-1 gap-x-14 lg:grid-cols-[200px_minmax(0,1fr)]">
-          <PaperOutline chapters={detail.chapters} lang={lang} />
+          <PaperOutline title={publication.title} chapters={detail.chapters} lang={lang} />
           <article className="min-w-0">
             <PaperHeader publication={publication} detail={detail} lang={lang} />
             {detail.chapters.map((chapter, i) => (
@@ -86,17 +89,24 @@ function PaperHeader({
 }) {
   return (
     <header className="pb-14 pt-8 lg:pt-0">
-      <h1 lang="en" className="text-balance font-serif text-lane font-light">
+      <h1 id={TITLE_ID} lang="en" className="scroll-mt-36 text-balance font-serif text-lane font-light">
         {publication.title}
       </h1>
       {publication.authors && (
         <p className="mt-5 text-muted-foreground">{publication.authors.join(", ")}</p>
       )}
       <p className="mt-6 max-w-[62ch] font-serif text-lg leading-relaxed text-ink-soft sm:text-xl sm:leading-relaxed">
-        {detail.summary[lang]}
+        {detail.intro[lang]}
       </p>
+      <section aria-labelledby="abstract-title" className="mt-8">
+        <h2 id="abstract-title" className="font-mono text-xs text-muted-foreground">
+          {ABSTRACT[lang]}
+        </h2>
+        <p className="mt-2 max-w-[68ch] leading-relaxed text-ink-soft">{detail.summary[lang]}</p>
+      </section>
       {detail.notice && <p className="mt-4 text-sm text-muted-foreground">{detail.notice[lang]}</p>}
-      <dl className="mt-10 grid gap-px border border-border bg-border sm:grid-cols-2">
+      <ConferenceBrief venue={publication.venue} conference={detail.conference} lang={lang} />
+      <dl className="mt-4 grid gap-px border border-border bg-border sm:grid-cols-3">
         {detail.cards.map((card) => (
           <div key={card.label.en} className="bg-background p-5">
             <dt className="font-mono text-xs text-muted-foreground">{card.label[lang]}</dt>
@@ -105,6 +115,54 @@ function PaperHeader({
         ))}
       </dl>
     </header>
+  );
+}
+
+function ConferenceBrief({
+  venue,
+  conference,
+  lang,
+}: {
+  venue: string;
+  conference: PaperDetail["conference"];
+  lang: Lang;
+}) {
+  return (
+    <section aria-label={conference.label[lang]} className="mt-10 border border-border bg-panel p-5">
+      <p className="font-mono text-xs text-muted-foreground">{conference.label[lang]}</p>
+      <p lang="en" className="mt-2 font-serif text-2xl leading-snug">{venue}</p>
+      <p lang="en" className="mt-1 text-sm text-ink-soft">{conference.name}</p>
+      <p className="mt-4 max-w-[68ch] text-sm leading-relaxed text-ink-soft">{conference.about[lang]}</p>
+      <dl className="mt-5 flex flex-wrap gap-x-12 gap-y-4 border-t border-border pt-4">
+        {conference.facts.map((fact) => (
+          <div key={fact.label.en}>
+            <dt className="font-mono text-xs text-muted-foreground">{fact.label[lang]}</dt>
+            <dd className="mt-1">
+              {fact.href ? (
+                <a
+                  href={fact.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-border underline-offset-4 transition-colors hover:text-brand"
+                >
+                  {fact.value[lang]}
+                </a>
+              ) : (
+                fact.value[lang]
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <a
+        href={conference.link.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-3 inline-flex min-h-11 items-center gap-1 font-mono text-xs text-brand underline-offset-4 hover:underline"
+      >
+        {conference.link.label[lang]} <span aria-hidden>↗</span>
+      </a>
+    </section>
   );
 }
 

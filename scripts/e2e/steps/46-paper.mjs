@@ -57,8 +57,9 @@ export const steps = [
       await ctx.shot("diagram reflect");
 
       // The outline by keyboard, wide: each chapter, the short last ones included.
-      const links = outline.getByRole("link");
-      assert.equal(await links.count(), 6);
+      // The list only: above it the outline links the paper title once that is off screen.
+      const links = outline.getByRole("listitem").getByRole("link");
+      assert.equal(await links.count(), 7);
       for (const link of await links.all()) {
         await link.focus();
         await page.keyboard.press("Enter");
@@ -69,6 +70,7 @@ export const steps = [
           .evaluate((node) => node.getBoundingClientRect().top);
         assert.ok(top >= 40 && top < 800, `the chosen chapter is on screen, its top is at ${top}`);
       }
+      await outline.getByRole("link", { name: PAPER }).waitFor();
       await ctx.shot("outline last chapter");
       // Scrolling marks the chapter being read.
       await page.mouse.move(700, 400);

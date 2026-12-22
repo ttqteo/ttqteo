@@ -49,7 +49,7 @@ describe("the paper data", () => {
 
   it("names the venue in full and cites the same title, with no DOI or pages", () => {
     const json = JSON.stringify(detail);
-    expect(json.replaceAll("Findings of AAMAS 2027", "")).not.toMatch(/AAMAS|Proceedings/);
+    expect(json.replaceAll("Findings of AAMAS 2027", "")).not.toMatch(/\bAAMAS|Proceedings/);
     const citation = detail.chapters.flatMap((c) => c.blocks).find((b) => b.kind === "citation")!;
     expect(citation.bibtex.replace(/[{}]/g, "")).toContain(publication.title);
     expect(citation.bibtex).not.toMatch(/doi|pages|url/i);
@@ -182,6 +182,29 @@ describe("the outline", () => {
       fireEvent.click(link);
       expect(link).toHaveAttribute("aria-current", "location");
     }
+  });
+
+  it("names the paper on the phone button once the title has scrolled away", () => {
+    let report: (entries: unknown[]) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private callback: typeof report) {}
+        // next/link watches its links too; only the title's observer matters here.
+        observe(target: Element) {
+          if (target.tagName === "H1") report = this.callback;
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    render(page());
+    const toggle = button(/On this page/);
+    expect(toggle).not.toHaveTextContent(publication.title!);
+    act(() => report([{ isIntersecting: false, boundingClientRect: { top: -300 } }]));
+    expect(toggle).toHaveTextContent(publication.title!);
+    act(() => report([{ isIntersecting: true, boundingClientRect: { top: 80 } }]));
+    expect(toggle).not.toHaveTextContent(publication.title!);
   });
 
   it("opens from its button and closes on Escape, back on the button", () => {

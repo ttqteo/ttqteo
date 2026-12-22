@@ -9,6 +9,10 @@ import type { PaperDetail } from "./types";
 export const aamas2027Findings: PaperDetail = {
   description:
     "How much does the LLM add when an AI pipeline proves that a vulnerability is real? The question, the DeltaPoV pipeline and the test method, in plain words.",
+  intro: {
+    en: "AI tools can now write proofs that a software bug is real. But how much of that work needs the AI? We replace the AI with plain code, one job at a time, and compare.",
+    vi: "Các công cụ AI giờ có thể viết bằng chứng cho thấy một lỗi phần mềm là có thật. Nhưng bao nhiêu phần của việc đó thực sự cần đến AI? Chúng tôi thay AI bằng code thường, từng việc một, rồi so sánh.",
+  },
   // The first part of the paper's abstract, lightly shortened. Put the full abstract
   // here with the final paper.
   summary: {
@@ -19,11 +23,33 @@ export const aamas2027Findings: PaperDetail = {
     en: "Results will be added here with the final paper.",
     vi: "Kết quả sẽ được bổ sung tại đây cùng với bản cuối của bài báo.",
   },
-  cards: [
-    {
-      label: { en: "Venue", vi: "Nơi công bố" },
-      value: { en: "Findings of AAMAS 2027", vi: "Findings of AAMAS 2027" },
+  // From the conference site, read on 2026-12-22.
+  conference: {
+    label: { en: "Venue", vi: "Nơi công bố" },
+    name: "The 26th International Conference on Autonomous Agents and Multiagent Systems",
+    about: {
+      en: "The flagship conference of IFAAMAS, the international foundation for research on agents and multiagent systems. Findings is an additional publication category next to the main volume. Its papers are full-length, peer-reviewed, archival and citable.",
+      vi: "Hội nghị chủ lực của IFAAMAS, tổ chức quốc tế về nghiên cứu agent và hệ đa agent. Findings là hạng mục xuất bản bổ sung bên cạnh tuyển tập chính. Các bài trong đó là bài đầy đủ, có bình duyệt, được lưu trữ chính thức và trích dẫn được.",
     },
+    facts: [
+      { label: { en: "Dates", vi: "Thời gian" }, value: { en: "3 to 7 May 2027", vi: "3 đến 7/5/2027" } },
+      {
+        label: { en: "Place", vi: "Địa điểm" },
+        value: { en: "JW Marriott Hotel, Hanoi, Vietnam", vi: "Khách sạn JW Marriott, Hà Nội" },
+      },
+      {
+        // CORE ranks the conference; this is not a rank for Findings.
+        label: { en: "Conference rank", vi: "Xếp hạng hội nghị" },
+        value: { en: "A (ICORE2026)", vi: "A (ICORE2026)" },
+        href: "https://portal.core.edu.au/conf-ranks/922/",
+      },
+    ],
+    link: {
+      label: { en: "Conference site", vi: "Trang của hội nghị" },
+      href: "https://warwick.ac.uk/fac/sci/dcs/aamas2027/",
+    },
+  },
+  cards: [
     {
       label: { en: "Defect classes", vi: "Loại lỗi" },
       value: {
@@ -60,6 +86,30 @@ export const aamas2027Findings: PaperDetail = {
           text: {
             en: "A security advisory says that some version of a package is vulnerable. Often it comes with no working proof. A proof of vulnerability (PoV) is an input that makes the defect happen in a running program. With one, a developer can confirm the report, check that the patch works and write a regression test.",
             vi: "Một advisory bảo mật cho biết một phiên bản nào đó của package có lỗ hổng, nhưng thường không kèm bằng chứng chạy được. Proof of vulnerability (PoV) là một input làm cho lỗi thực sự xảy ra khi chương trình chạy. Có PoV, lập trình viên có thể xác nhận báo cáo, kiểm tra bản vá có hiệu quả không và viết regression test.",
+          },
+        },
+        {
+          kind: "text",
+          text: {
+            en: "This study looks at two kinds of defect. In prototype pollution, a crafted key changes an object that all others inherit from. In path traversal, a crafted path leaves the folder it should stay in.",
+            vi: "Nghiên cứu này xét hai loại lỗi. Với prototype pollution, một key được tạo có chủ đích làm thay đổi object mà mọi object khác kế thừa. Với path traversal, một đường dẫn được tạo có chủ đích thoát ra khỏi thư mục cho phép.",
+          },
+        },
+        {
+          kind: "defects",
+          pollution: {
+            input: { en: "A crafted key", vi: "Key được tạo có chủ đích" },
+            target: { en: "The shared prototype", vi: "Prototype dùng chung" },
+            effect: { en: "Every object inherits the change", vi: "Mọi object đều kế thừa thay đổi" },
+          },
+          traversal: {
+            input: { en: "A crafted path", vi: "Đường dẫn được tạo có chủ đích" },
+            folder: { en: "Allowed folder", vi: "Thư mục cho phép" },
+            effect: { en: "The path leaves its folder", vi: "Đường dẫn thoát khỏi thư mục" },
+          },
+          caption: {
+            en: "The two kinds of defect in the study. The names in the boxes are made up.",
+            vi: "Hai loại lỗi trong nghiên cứu. Tên trong các ô chỉ là ví dụ.",
           },
         },
         {
@@ -384,23 +434,6 @@ export const aamas2027Findings: PaperDetail = {
       },
       blocks: [
         {
-          kind: "defects",
-          pollution: {
-            input: { en: "A crafted key", vi: "Key được tạo có chủ đích" },
-            target: { en: "The shared prototype", vi: "Prototype dùng chung" },
-            effect: { en: "Every object inherits the change", vi: "Mọi object đều kế thừa thay đổi" },
-          },
-          traversal: {
-            input: { en: "A crafted path", vi: "Đường dẫn được tạo có chủ đích" },
-            folder: { en: "Allowed folder", vi: "Thư mục cho phép" },
-            effect: { en: "The path leaves its folder", vi: "Đường dẫn thoát khỏi thư mục" },
-          },
-          caption: {
-            en: "The two kinds of defect in the study. The names in the boxes are made up.",
-            vi: "Hai loại lỗi trong nghiên cứu. Tên trong các ô chỉ là ví dụ.",
-          },
-        },
-        {
           kind: "list",
           items: [
             {
@@ -408,8 +441,8 @@ export const aamas2027Findings: PaperDetail = {
               vi: "Package: chúng tôi xét các thư viện JavaScript trên npm. Các ứng dụng lớn hơn có thể cho kết quả khác.",
             },
             {
-              en: "Defects: we study prototype pollution, where a crafted key changes an object that all others inherit from, and path traversal, where a crafted path leaves its folder. Both can be triggered from a short list of inputs, so the study does not cover defects whose trigger has to be constructed.",
-              vi: "Loại lỗi: chúng tôi xét prototype pollution, khi một key được tạo có chủ đích làm thay đổi object mà mọi object khác kế thừa, và path traversal, khi một đường dẫn được tạo có chủ đích thoát ra khỏi thư mục cho phép. Cả hai đều có thể bị kích hoạt từ một danh sách input ngắn, nên nghiên cứu không bao quát những lỗi mà input kích hoạt phải được dựng riêng.",
+              en: "Defects: we study only prototype pollution and path traversal. Both can be triggered from a short list of inputs, so the study does not cover defects whose trigger has to be constructed.",
+              vi: "Loại lỗi: chúng tôi chỉ xét prototype pollution và path traversal. Cả hai đều có thể bị kích hoạt từ một danh sách input ngắn, nên nghiên cứu không bao quát những lỗi mà input kích hoạt phải được dựng riêng.",
             },
             {
               en: "Default calls: every run starts from a default way to call the package. We set these by hand, with help from an LLM, before the runs.",

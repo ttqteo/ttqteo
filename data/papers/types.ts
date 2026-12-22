@@ -68,9 +68,22 @@ export interface Chapter {
 export interface PaperDetail {
   /** Page metadata, English only. */
   description: string;
+  /** The paper in two or three plain sentences, for a reader outside the field. */
+  intro: Text;
+  /** Text from the paper's abstract, shown under its own label. */
   summary: Text;
   /** A short line under the summary, such as what is still to come. */
   notice?: Text;
+  /** The conference in short; the venue's own name comes from data/research.ts. */
+  conference: {
+    label: Text;
+    /** The full official name, English only. */
+    name: string;
+    about: Text;
+    /** `href` is the source of a fact that readers may want to check. */
+    facts: { label: Text; value: Text; href?: string }[];
+    link: { label: Text; href: string };
+  };
   cards: { label: Text; value: Text }[];
   chapters: Chapter[];
 }
