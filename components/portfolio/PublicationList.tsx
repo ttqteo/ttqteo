@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { paperHref } from "@/data/papers";
 import { cn } from "@/lib/utils";
 
 export interface PubLink {
@@ -45,6 +47,7 @@ export function PublicationList({
 }
 
 function PublicationRow({ entry, self }: { entry: Publication; self: string }) {
+  const href = paperHref(entry.id);
   return (
     <div
       className={cn(
@@ -57,7 +60,16 @@ function PublicationRow({ entry, self }: { entry: Publication; self: string }) {
       </span>
       <div className="flex-grow min-w-0">
         {entry.title ? (
-          <span className="text-base leading-snug">{entry.title}</span>
+          href ? (
+            <Link
+              href={href}
+              className="text-base leading-snug underline decoration-border underline-offset-4 transition-colors hover:text-brand"
+            >
+              {entry.title}
+            </Link>
+          ) : (
+            <span className="text-base leading-snug">{entry.title}</span>
+          )
         ) : (
           <span className="text-base leading-snug text-muted-foreground italic">
             Title withheld during review

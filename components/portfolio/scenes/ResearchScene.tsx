@@ -1,4 +1,6 @@
+import Link from "next/link";
 import type { Publication } from "@/components/portfolio/PublicationList";
+import { paperHref } from "@/data/papers";
 import { brief, reviewLine } from "@/data/research";
 import { Scene, SceneHead } from "./Scene";
 
@@ -41,7 +43,7 @@ export function ResearchScene({ entries }: { entries: Publication[] }) {
               <p className={GUTTER_LABEL}>{entry.year}</p>
               <div>
                 <h3 className="font-serif text-[1.75rem] leading-tight sm:text-[1.875rem]">
-                  {entry.title}
+                  <PaperTitle entry={entry} />
                 </h3>
                 <p className="mt-1.5 font-mono text-xs uppercase tracking-[0.1em] text-brand">
                   {entry.status ? `${entry.status} · ` : ""}
@@ -58,5 +60,15 @@ export function ResearchScene({ entries }: { entries: Publication[] }) {
         </ul>
       )}
     </Scene>
+  );
+}
+
+function PaperTitle({ entry }: { entry: Publication }) {
+  const href = paperHref(entry.id);
+  if (!href) return entry.title;
+  return (
+    <Link href={href} className="transition-colors hover:text-brand">
+      {entry.title}
+    </Link>
   );
 }

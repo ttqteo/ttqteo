@@ -4,7 +4,7 @@ import type { Publication, ServiceEntry } from "@/components/portfolio/Publicati
 export const SELF = "Tran Tu Quang";
 
 /** Shown next to the page header so the section reads as maintained. */
-export const RESEARCH_UPDATED = "2026-12-16";
+export const RESEARCH_UPDATED = "2026-12-22";
 
 /**
  * What the research is about, for a reader outside the field. It names the
@@ -18,7 +18,7 @@ export const brief = {
 };
 
 /** Papers under review right now. Set to 0 and the line leaves every page. */
-const PAPERS_UNDER_REVIEW: number = 1;
+const PAPERS_UNDER_REVIEW: number = 0;
 
 export const reviewLine: string | null =
   PAPERS_UNDER_REVIEW === 0
@@ -26,7 +26,19 @@ export const reviewLine: string | null =
     : `${PAPERS_UNDER_REVIEW} paper${PAPERS_UNDER_REVIEW === 1 ? "" : "s"} under review`;
 
 /** Accepted work, added once a venue notifies acceptance. */
-export const publications: Publication[] = [];
+export const publications: Publication[] = [
+  {
+    id: "aamas2027-findings",
+    title:
+      "Measuring What the LLM Adds in an Agentic Pipeline for Proof-of-Vulnerability Generation",
+    authors: [SELF, "Phan The Duy"],
+    // Findings is its own volume, apart from the Proceedings: keep the full name.
+    venue: "Findings of AAMAS 2027",
+    year: 2027,
+    status: "To appear",
+    note: "When an AI pipeline proves that a vulnerability is real, how much of the work does the LLM do? We replace the LLM with plain code in each of its roles and compare the results.",
+  },
+];
 
 /** Program committees, artifact evaluation, external reviewing. */
 export const service: ServiceEntry[] = [];
