@@ -23,6 +23,7 @@ export async function generateMetadata(props: PageProps) {
   return {
     title: `#${decoded}`,
     description: `Posts tagged ${decoded}.`,
+    alternates: { canonical: `/tags/${encodeURIComponent(decoded)}` },
   };
 }
 

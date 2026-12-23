@@ -1,8 +1,14 @@
+import type { Metadata } from "next";
 import { PageFrame, PageTitle } from "@/components/page-frame";
 import { IndexTable } from "@/components/portfolio/IndexTable";
 import { getProjectIndex } from "@/data/projects";
 
-export const metadata = { title: "projects" };
+export const metadata: Metadata = {
+  title: "projects",
+  description:
+    "Open-source and personal projects by Tran Tu Quang (ttqteo), listed by year, with links to the code.",
+  alternates: { canonical: "/projects" },
+};
 
 export default async function ProjectsPage() {
   const projects = await getProjectIndex();

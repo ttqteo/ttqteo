@@ -11,7 +11,15 @@ import { getFeaturedProjectIndex, getProjectIndex } from "@/data/projects";
 import { publications } from "@/data/research";
 import { displayDate } from "@/lib/display-date";
 import { GUIDE_SERIES, flattenChapters, groupChapters } from "@/lib/guides";
+import { personJsonLd } from "@/lib/person-json-ld";
 import { getPublishedPosts } from "@/lib/posts";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  // The full name, so a search for it can find the site.
+  title: { absolute: "Tran Tu Quang (ttqteo)" },
+  alternates: { canonical: "/" },
+};
 
 export const revalidate = 300;
 
@@ -42,6 +50,12 @@ export default async function Home() {
 
   return (
     <div className="home-scenes">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       {/* The reveal animation hides its targets in CSS so a scene cannot flash
           in before the observer attaches. Without JS there is no observer, so
           the hidden state has to come back off. */}

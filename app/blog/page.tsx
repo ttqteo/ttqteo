@@ -9,6 +9,9 @@ import { BlogIndex } from "./components/blog-index";
 
 export const metadata: Metadata = {
   title: "blog",
+  description:
+    "Blog của Tran Tu Quang (ttqteo): ghi chép về lập trình, AI và chuyện đi học lại.",
+  alternates: { canonical: "/blog" },
 };
 
 export const revalidate = 300;

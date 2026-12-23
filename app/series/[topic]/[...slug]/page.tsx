@@ -12,6 +12,7 @@ import {
 import { chapterMetaItems } from "@/lib/post-meta";
 import { readMinutes } from "@/lib/read-time";
 import { shareOpenGraph } from "@/lib/share-metadata";
+import { postPath } from "@/lib/sitemap-entries";
 import { parseTags } from "@/lib/tags";
 import {
   getPublishedSupabasePosts,
@@ -48,6 +49,7 @@ export async function generateMetadata(props: PageProps) {
   return {
     title: post.title,
     description: post.description ?? undefined,
+    alternates: { canonical: postPath(post) },
     openGraph: shareOpenGraph(["series", topic, ...slug.map(decodeURIComponent)]),
   };
 }

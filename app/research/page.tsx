@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { PageFrame, PageTitle } from "@/components/page-frame";
 import {
   PublicationList,
@@ -11,7 +12,12 @@ import {
   service,
 } from "@/data/research";
 
-export const metadata = { title: "research" };
+export const metadata: Metadata = {
+  title: "research",
+  description:
+    "Research by Tran Tu Quang on software supply-chain security, vulnerability reproduction, and how to evaluate both. Publications and code.",
+  alternates: { canonical: "/research" },
+};
 
 function SectionHeader({ title }: { title: string }) {
   return (

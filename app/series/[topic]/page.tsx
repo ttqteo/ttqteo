@@ -31,6 +31,7 @@ export async function generateMetadata(props: PageProps) {
   return {
     title: series.title,
     description: series.description,
+    alternates: { canonical: `/series/${series.tag}` },
     openGraph: shareOpenGraph(["series", topic]),
   };
 }

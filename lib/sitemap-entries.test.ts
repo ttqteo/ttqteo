@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UnifiedPost } from "@/lib/posts";
-import { sitemapEntries } from "./sitemap-entries";
+import { BLOG_INDEXED, blogMetadata, postPath, sitemapEntries } from "./sitemap-entries";
 
 const ORIGIN = "https://ttqteo.dev";
 
@@ -19,7 +19,7 @@ function post(over: Partial<UnifiedPost> & Pick<UnifiedPost, "slug">): UnifiedPo
 
 const chapter = (slug: string, tags: string) => post({ slug, type: "guide", tags });
 
-const urls = (posts: UnifiedPost[]) => sitemapEntries(posts).map((e) => e.url);
+const urls = (posts: UnifiedPost[]) => sitemapEntries(posts, true).map((e) => e.url);
 
 describe("sitemapEntries", () => {
   it("lists the public pages even when there are no posts", () => {
@@ -28,15 +28,15 @@ describe("sitemapEntries", () => {
       `${ORIGIN}/about`,
       `${ORIGIN}/projects`,
       `${ORIGIN}/research`,
-      `${ORIGIN}/blog`,
-      `${ORIGIN}/tags`,
       `${ORIGIN}/mindmap`,
       `${ORIGIN}/research/aamas2027-findings`,
+      `${ORIGIN}/blog`,
+      `${ORIGIN}/tags`,
     ]);
   });
 
   it("lists an article under /blog with the date it was last updated", () => {
-    expect(sitemapEntries([post({ slug: "2026/11/01/hello" })])).toContainEqual({
+    expect(sitemapEntries([post({ slug: "2026/11/01/hello" })], true)).toContainEqual({
       url: `${ORIGIN}/blog/2026/11/01/hello`,
       lastModified: "2026-11-20T09:00:00.000Z",
     });
@@ -77,8 +77,31 @@ describe("sitemapEntries", () => {
   });
 
   it("drops a date it cannot read instead of failing the whole file", () => {
-    expect(sitemapEntries([post({ slug: "odd", updatedAt: "soon" })])).toContainEqual({
+    expect(sitemapEntries([post({ slug: "odd", updatedAt: "soon" })], true)).toContainEqual({
       url: `${ORIGIN}/blog/odd`,
     });
+  });
+});
+
+describe("the writing kept out of search", () => {
+  it("lists none of it while the switch is off", () => {
+    const result = sitemapEntries([post({ slug: "hello" }), chapter("jvm", "java-core")], false);
+    expect(result.length).toBeGreaterThan(0);
+    expect(result.filter((e) => /\/(blog|series|tags)(\/|$)/.test(e.url))).toEqual([]);
+  });
+
+  it("asks for noindex exactly when the switch is off", () => {
+    expect(blogMetadata.robots).toEqual(BLOG_INDEXED ? undefined : { index: false, follow: true });
+  });
+});
+
+describe("postPath", () => {
+  it("gives a chapter in two series the same address from either one", () => {
+    expect(postPath(chapter("jvm", "java-core,system-design"))).toBe("/series/system-design/jvm");
+  });
+
+  it("has none for a chapter with no series, or with no tags at all", () => {
+    expect(postPath(chapter("lost", "nothing"))).toBeNull();
+    expect(postPath({ slug: "lost", type: "guide", tags: null })).toBeNull();
   });
 });

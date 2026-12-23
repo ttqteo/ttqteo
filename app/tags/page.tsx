@@ -10,6 +10,7 @@ export const revalidate = 300;
 export const metadata = {
   title: "tags",
   description: "Duyệt bài viết theo chủ đề.",
+  alternates: { canonical: "/tags" },
 };
 
 export default async function TagsIndexPage() {

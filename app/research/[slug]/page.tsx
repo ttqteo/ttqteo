@@ -24,6 +24,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: publication.title,
     description: detail.description,
+    alternates: { canonical: `/research/${publication.id}` },
     openGraph: shareOpenGraph(["research", publication.id]),
   };
 }

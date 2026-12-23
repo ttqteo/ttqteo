@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "mindmap",
   description:
     "Create and visualize mindmaps with Mermaid syntax. Copy and paste to Notion or other platforms.",
+  alternates: { canonical: "/mindmap" },
 };
 
 export default function MindmapPage() {

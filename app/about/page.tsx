@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
 import { PageFrame, PageTitle } from "@/components/page-frame";
 import { ContactScene } from "@/components/portfolio/scenes/ContactScene";
 
-export const metadata = { title: "about" };
+export const metadata: Metadata = {
+  title: "about",
+  description:
+    "About Tran Tu Quang (ttqteo): backend engineer and master's student at UIT-VNU. Education, skills, and how to get in touch.",
+  alternates: { canonical: "/about" },
+};
 
 const SKILL_GROUPS: { label: string; items: string[] }[] = [
   { label: "languages", items: ["TypeScript", "Python", "Go", "Java"] },
