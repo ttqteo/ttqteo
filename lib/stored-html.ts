@@ -283,8 +283,8 @@ function tally(html: string): Tally {
   // The scanner in `stripPrivateNotes` reads the raw string. Every `<aside`
   // and `</aside` in it must be the tag of an aside the parser also sees. One
   // more is text that only looks like a tag to the scanner, and an attribute
-  // value is the place for it: parse5 writes `<` there as it is. A `<` that
-  // is written as `&lt;` is not found here, and is harmless.
+  // value is the place for it. parse5 8 writes `<` there as `&lt;`, which is
+  // harmless and not found here, but parse5 7 and older browsers wrote it as it is.
   const stray =
     Math.max(0, (html.match(/<aside\b/gi) ?? []).length - asides) +
     Math.max(0, (html.match(/<\/aside\b/gi) ?? []).length - asides);
@@ -380,7 +380,8 @@ export function applyReplacements(
   try {
     stored = normalizeHtml(current);
   } catch {
-    // The parser's writer calls itself once for each level of nesting.
+    // parse5 7 overflowed the stack here. parse5 8 does not, but a throw must
+    // still refuse the edit and not reach the caller.
     return {
       ok: false,
       error: "The post HTML is nested too deeply to be written back. Nothing was changed.",

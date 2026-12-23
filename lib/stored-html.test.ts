@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { youtubeEmbedSrc } from "@/lib/youtube";
 import { markdownToPostHtml } from "./markdown-to-post-html";
+import { stripPrivateNotes } from "./private-note";
 import {
   applyReplacements,
   blocksWithoutMarkdown,
@@ -11,11 +12,9 @@ import {
   urlScheme,
 } from "./stored-html";
 
-// parse5's writer calls itself once for each level of nesting, so a deep enough post
-// overflows the stack. How deep that is depends on the stack size of the process (3000
-// levels in a plain Node process, more than 8000 in a vitest worker thread), and parse5
-// slows down with depth, so no fixed depth gives a test that is both quick and sure.
-// The test below makes the writer throw the overflow instead.
+// parse5 7's writer overflowed the stack on a deep enough post. parse5 8 uses a loop, so
+// no real post does it any more. The guard stays for a writer that throws, and the test
+// below makes it throw.
 const writer = vi.hoisted(() => ({ overflow: false }));
 vi.mock("parse5", async (importOriginal) => {
   const actual = await importOriginal<typeof import("parse5")>();
@@ -245,15 +244,39 @@ describe("what a replacement may not add", () => {
     ["a srcset", '<img src="/a.png" srcset="https://evil.test/a.png 2x">', /srcset/],
     ["a formaction", '<a href="/x" formaction="javascript:alert(1)">x</a>', /formaction/],
     ["a stray aside", "<aside><p>x</p></aside>", /aside/],
-    ["</aside> in an attribute", '<p title="</aside>">x</p>', /<\/aside/],
-    ["<aside in an attribute", '<img src="/a.png" alt="<aside data-private-note>">', /<aside/],
-    ["</aside> written as entities in an attribute", '<p title="&lt;/aside&gt;">x</p>', /<\/aside/],
-    ["</aside> in a data attribute of a card", '<div data-link-card="embed" data-title="</aside>"></div>', /<\/aside/],
     ["a javascript link in a card's data", '<a data-link-card="bookmark" data-url="javascript:alert(1)" href="/x">x</a>', /javascript:/],
     ["a javascript link in a card's image", '<div data-link-card="embed" data-image="javascript:alert(1)"></div>', /javascript:/],
   ])("refuses %s, and names it", (_name, html, named) => {
     expect(refused(html)).toMatch(named);
   });
+
+  // The scanner that cuts private notes reads the raw string, so an aside inside an
+  // attribute could end a note early and leak the rest of it. parse5 8 writes `<` in an
+  // attribute as `&lt;`, so what is stored no longer has it.
+  it.each([
+    ["</aside>", '<img src="/a.png" alt="</aside>">'],
+    ["<aside", '<img src="/a.png" alt="<aside data-private-note>">'],
+    ["</aside> written as entities", '<img src="/a.png" alt="&lt;/aside&gt;">'],
+    ["</aside> in a card", '<div data-link-card="embed" data-title="</aside>"></div>'],
+  ])("stores %s in an attribute escaped, so a private note is still cut whole", (_name, html) => {
+    const before = '<p>a</p><aside data-private-note=""><p>two</p><p>secret</p></aside><p>b</p>';
+    const inside = applyReplacements(before, [{ old_text: "<p>two</p>", new_text: html }]);
+    if (!inside.ok) throw new Error(inside.error);
+    expect(inside.html.match(/<\/?aside\b/gi)).toHaveLength(2);
+    expect(stripPrivateNotes(inside.html)).toBe("<p>a</p><p>b</p>");
+
+    const outside = applyReplacements(before, [{ old_text: "<p>a</p>", new_text: html }]);
+    if (!outside.ok) throw new Error(outside.error);
+    expect(stripPrivateNotes(outside.html)).not.toMatch(/secret/);
+    expect(stripPrivateNotes(outside.html)).toMatch(/<p>b<\/p>$/);
+  });
+
+  it.each(['<img src="/a.png" alt="</aside>">', '<img src="/a.png" alt="<aside data-private-note>">'])(
+    "still names a raw aside in an attribute of a string that is stored as it is: %s",
+    (html) => {
+      expect(findUnsafe(html).join()).toMatch(/<aside or <\/aside inside an attribute value/);
+    },
+  );
 
   it("refuses several and names each", () => {
     const error = refused('<script>x</script><a href="javascript:y" onclick="z">l</a>');
