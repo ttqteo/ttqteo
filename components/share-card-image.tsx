@@ -1,19 +1,13 @@
 import type { ShareCard } from "@/lib/share-card";
-
-/** The longest title in use is a paper's, at 88 characters: three lines at 76px. */
-function titleSize(title: string): number {
-  if (title.length <= 24) return 132;
-  if (title.length <= 60) return 92;
-  if (title.length <= 110) return 76;
-  return 60;
-}
+import { fitShareTitle, SHARE_SAFE_WIDTH } from "@/lib/share-title";
 
 /**
  * The picture shown with a shared link. Drawn by `ImageResponse`, which knows
- * only inline styles and flex layout.
+ * only inline styles and flex layout. All of it sits in the middle, because
+ * many apps crop the sides.
  */
 export function ShareCardImage({ card, avatar }: { card: ShareCard; avatar: string }) {
-  const size = card.sentence ? 250 : titleSize(card.title);
+  const { text, size } = fitShareTitle(card.title);
   return (
     <div
       style={{
@@ -21,61 +15,68 @@ export function ShareCardImage({ card, avatar }: { card: ShareCard; avatar: stri
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        padding: card.sentence ? "20px 64px 48px" : "56px 64px 48px",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "48px 0",
         background: "#1a1a1a",
         color: "#f5f3f0",
         fontFamily: "Newsreader",
       }}
     >
-      {card.label && (
-        <div style={{ display: "flex", color: "#f7a26e", fontFamily: "JetBrains Mono", fontSize: 30 }}>
-          {card.label}
-        </div>
-      )}
-      {/* A box per word, so that a line never breaks inside "Proof-of-Vulnerability". */}
       <div
         style={{
           display: "flex",
-          flexWrap: "wrap",
-          columnGap: size * 0.22,
-          // A big capital with an accent, such as Á, rises over its line.
-          marginTop: card.label ? (size > 100 ? 40 : 22) : 0,
-          fontSize: size,
-          lineHeight: 1.06,
-          letterSpacing: "-0.02em",
-        }}
-      >
-        {card.title.split(/\s+/).map((word, i) => (
-          <span key={i}>{word}</span>
-        ))}
-      </div>
-      {card.sentence && (
-        <div style={{ display: "flex", width: 760, marginTop: 22, color: "#bbb", fontSize: 44, lineHeight: 1.25 }}>
-          {card.sentence}
-        </div>
-      )}
-      <div
-        style={{ position: "absolute", left: 64, bottom: 48, display: "flex", fontFamily: "JetBrains Mono", fontSize: 32 }}
-      >
-        ttqteo.dev
-      </div>
-      <div
-        style={{
-          position: "absolute",
-          right: 64,
-          bottom: 48,
-          width: 168,
-          height: 168,
-          display: "flex",
-          alignItems: "center",
           justifyContent: "center",
-          borderRadius: 84,
-          background: "#fff",
-          overflow: "hidden",
+          width: SHARE_SAFE_WIDTH,
+          minHeight: 40,
+          color: "#f7a26e",
+          fontFamily: "JetBrains Mono",
+          fontSize: 30,
+          textAlign: "center",
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={avatar} alt="" width={208} height={208} style={{ flexShrink: 0 }} />
+        {card.label ?? ""}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: SHARE_SAFE_WIDTH }}>
+        {/* A box per word, so that a line never breaks inside "Proof-of-Vulnerability". */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            columnGap: size * 0.22,
+            fontSize: size,
+            lineHeight: 1.08,
+            letterSpacing: "-0.02em",
+          }}
+        >
+          {text.split(" ").map((word, i) => (
+            <span key={i}>{word}</span>
+          ))}
+        </div>
+        {card.sentence && (
+          <div style={{ display: "flex", marginTop: 20, color: "#bbb", fontSize: 42, lineHeight: 1.25, textAlign: "center" }}>
+            {card.sentence}
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", columnGap: 20, fontFamily: "JetBrains Mono", fontSize: 32 }}>
+        <div
+          style={{
+            width: 88,
+            height: 88,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 44,
+            background: "#fff",
+            overflow: "hidden",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={avatar} alt="" width={109} height={109} style={{ flexShrink: 0 }} />
+        </div>
+        ttqteo.dev
       </div>
     </div>
   );
