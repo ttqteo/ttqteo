@@ -3,8 +3,9 @@
 // It answers only what the site and the MCP login call: the `blogs` table over
 // /rest/v1, the user, refresh and PKCE endpoints and Google sign-in over
 // /auth/v1, and the OAuth server (metadata, client registration, authorize,
-// the consent calls and the token exchange). Everything else is a 404 that is
-// written to the request log, so a step can see what the site asked for.
+// the consent calls and the token exchange), and the upload to the blog-images
+// bucket with its public address. Everything else is a 404 that is written to
+// the request log, so a step can see what the site asked for.
 //
 // Nothing here is a real secret: the JWT secret is a constant, so a build that
 // baked the anon key in still matches a later run of the fake (--skip-build).
@@ -509,6 +510,8 @@ export async function startFakeSupabase(options = {}) {
       refreshTokens: new Map(),
       log: [],
       unhandled: [],
+      uploads: new Map(),
+      failUpload: false,
       googleUser: "admin",
       counter: 0,
     };
@@ -1163,6 +1166,34 @@ export async function startFakeSupabase(options = {}) {
     return notFound(req, res, url);
   }
 
+  // ---- /storage/v1, the blog-images bucket
+
+  const UPLOAD_PATH = "/storage/v1/object/blog-images/";
+  const PUBLIC_PATH = "/storage/v1/object/public/blog-images/";
+
+  async function handleUpload(req, res, url, raw, principal) {
+    if (principal.kind !== "user") {
+      return send(res, 403, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" });
+    }
+    if (state.failUpload) {
+      state.failUpload = false;
+      return send(res, 500, { statusCode: "500", error: "Internal", message: "the e2e fake failed this upload" });
+    }
+    // storage-js sends a Blob as a multipart form, under the empty name.
+    const form = await new Response(raw, { headers: { "content-type": req.headers["content-type"] } }).formData();
+    const file = form.get("");
+    const name = url.pathname.slice(UPLOAD_PATH.length);
+    state.uploads.set(name, { type: file.type, bytes: Buffer.from(await file.arrayBuffer()) });
+    return send(res, 200, { Id: randomUUID(), Key: `blog-images/${name}` });
+  }
+
+  function handlePublicObject(res, url) {
+    const found = state.uploads.get(url.pathname.slice(PUBLIC_PATH.length));
+    if (!found) return send(res, 404, { statusCode: "404", error: "not_found", message: "Object not found" });
+    res.writeHead(200, { ...CORS, "content-type": found.type, "content-length": found.bytes.length });
+    res.end(found.bytes);
+  }
+
   function notFound(req, res, url) {
     state.unhandled.push(`${req.method} ${url.pathname}${url.search}`);
     send(res, 404, { message: "the e2e fake does not implement this", path: url.pathname });
@@ -1170,10 +1201,14 @@ export async function startFakeSupabase(options = {}) {
 
   // ---- the HTTP server
 
-  async function readBody(req) {
+  async function readRaw(req) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const text = Buffer.concat(chunks).toString("utf8");
+    return Buffer.concat(chunks);
+  }
+
+  function parseBody(req, raw) {
+    const text = raw.toString("utf8");
     if (!text) return undefined;
     const type = String(req.headers["content-type"] ?? "");
     try {
@@ -1194,7 +1229,9 @@ export async function startFakeSupabase(options = {}) {
       });
     }
     const principal = principalOf(req);
-    const body = await readBody(req);
+    const raw = await readRaw(req);
+    // A file is not text: the log keeps no body of an upload.
+    const body = url.pathname.startsWith("/storage/") ? undefined : parseBody(req, raw);
     const entry = {
       n: ++state.counter,
       method: req.method,
@@ -1223,6 +1260,10 @@ export async function startFakeSupabase(options = {}) {
         }
         return handleRest(req, res, url, body, principal);
       }
+      if (req.method === "POST" && url.pathname.startsWith(UPLOAD_PATH)) {
+        return await handleUpload(req, res, url, raw, principal);
+      }
+      if (req.method === "GET" && url.pathname.startsWith(PUBLIC_PATH)) return handlePublicObject(res, url);
       if (url.pathname.startsWith("/auth/v1/")) return handleAuth(req, res, url, body, principal);
       if (
         url.pathname === "/.well-known/oauth-authorization-server/auth/v1" ||
@@ -1302,6 +1343,11 @@ export async function startFakeSupabase(options = {}) {
         row[column] = toStored(column, value);
       }
       return blogOut(row);
+    },
+
+    /** The next upload to blog-images is answered with an error. */
+    failNextUpload() {
+      state.failUpload = true;
     },
 
     // sessions

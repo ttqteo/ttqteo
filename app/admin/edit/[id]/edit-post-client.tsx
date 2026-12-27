@@ -16,7 +16,14 @@ import {
 import { isComposingKey } from "@/lib/editor-keys";
 import { editorTitle } from "@/lib/editor-title";
 import { cn } from "@/lib/utils";
-import { EditorHeader, LeaveDialog, SaveNotices, useSlugFromTitle } from "./editor-chrome";
+import {
+  DESCRIPTION_MAX,
+  EditorHeader,
+  LeaveDialog,
+  SaveNotices,
+  TITLE_MAX,
+  useSlugFromTitle,
+} from "./editor-chrome";
 import { EditorToc } from "./editor-toc";
 import { usePostSaving, type PostFields } from "./use-post-saving";
 import { Button } from "@/components/ui/button";
@@ -101,9 +108,6 @@ function resolveType(raw: string | undefined): PostType {
   }
   return "article";
 }
-
-const TITLE_MAX = 160;
-const DESCRIPTION_MAX = 320;
 
 interface PostData {
   id?: string;

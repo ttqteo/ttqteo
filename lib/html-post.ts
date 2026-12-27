@@ -38,6 +38,16 @@ export function htmlPostBytes(html: string): number {
   return new TextEncoder().encode(html).length;
 }
 
+/** A size in MB, rounded up so a page just over the limit does not read as equal to it. */
+export function htmlPostMegabytes(bytes: number): string {
+  return (Math.ceil((bytes / (1024 * 1024)) * 100) / 100).toFixed(2);
+}
+
+/** What the owner reads about a page over the limit, from the API and the writing page. */
+export function tooLargeMessage(bytes: number): string {
+  return `Trang HTML nặng ${htmlPostMegabytes(bytes)} MB, quá giới hạn ${HTML_POST_MAX_BYTES / (1024 * 1024)} MB. Hãy tải ảnh lên bằng nút ảnh thay vì nhúng thẳng vào code.`;
+}
+
 export function rawHtmlPath(slug: string): string {
   return `/raw/${slug.split("/").map(encodeURIComponent).join("/")}`;
 }

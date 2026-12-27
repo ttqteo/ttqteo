@@ -1,4 +1,5 @@
 import { editorTitle } from "@/lib/editor-title";
+import { toPostFormat } from "@/lib/html-post";
 import {
   createSupabaseServerClient,
   getUser,
@@ -7,13 +8,14 @@ import {
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import EditHtmlClient from "./edit-html-client";
 import EditPostClient from "./edit-post-client";
 
 export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; format?: string }>;
 };
 
 // Một lần đọc cho cả generateMetadata lẫn trang: `cache` gộp hai lời gọi trong
@@ -39,7 +41,7 @@ export async function generateMetadata({
 
 export default async function EditPostPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  const { type } = await searchParams;
+  const { type, format } = await searchParams;
 
   const user = await getUser();
   // /admin là nơi có nút đăng nhập. /login cũ đã bỏ nên từng dẫn tới 404.
@@ -50,6 +52,7 @@ export default async function EditPostPage({ params, searchParams }: PageProps) 
 
   // New post
   if (id === "new") {
+    if (format === "html") return <EditHtmlClient isNew />;
     return <EditPostClient isNew={true} initialType={type} />;
   }
 
@@ -58,6 +61,26 @@ export default async function EditPostPage({ params, searchParams }: PageProps) 
 
   if (!post) {
     redirect("/admin");
+  }
+
+  // A post that is a whole page never reaches the TipTap editor, which would
+  // drop every tag it does not know.
+  if (toPostFormat(post.format) === "html") {
+    return (
+      <EditHtmlClient
+        isNew={false}
+        initialData={{
+          id: post.id,
+          title: post.title,
+          slug: post.slug,
+          description: post.description || "",
+          content: post.content || "",
+          is_published: post.is_published,
+          tags: post.tags || "",
+          updated_at: post.updated_at,
+        }}
+      />
+    );
   }
 
   return (

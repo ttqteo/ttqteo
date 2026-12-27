@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { HTML_POST_MAX_BYTES, htmlPostBytes } from "@/lib/html-post";
+import { HTML_POST_MAX_BYTES, htmlPostBytes, tooLargeMessage } from "@/lib/html-post";
 import type { PostWrite } from "@/lib/post-store";
-
-const MB = 1024 * 1024;
 
 /**
  * The rules of an HTML post that `POST` and `PUT` of `/api/posts` share: the
@@ -18,15 +16,7 @@ export function refusedHtmlPost(type: unknown, content: unknown): NextResponse |
   }
   const bytes = typeof content === "string" ? htmlPostBytes(content) : 0;
   if (bytes <= HTML_POST_MAX_BYTES) return null;
-  // Rounded up, so a page just over the limit does not read as equal to it.
-  const size = (Math.ceil((bytes / MB) * 100) / 100).toFixed(2);
-  return NextResponse.json(
-    {
-      error: `Trang HTML nặng ${size} MB, quá giới hạn ${HTML_POST_MAX_BYTES / MB} MB. Hãy tải ảnh lên bằng nút ảnh thay vì nhúng thẳng vào code.`,
-      code: "too_large",
-    },
-    { status: 413 },
-  );
+  return NextResponse.json({ error: tooLargeMessage(bytes), code: "too_large" }, { status: 413 });
 }
 
 /**

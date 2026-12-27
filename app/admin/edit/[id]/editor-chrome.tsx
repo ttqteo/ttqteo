@@ -41,6 +41,10 @@ import {
 } from "react";
 import type { PostSaving } from "./use-post-saving";
 
+/** The longest title and description, on every writing page. */
+export const TITLE_MAX = 160;
+export const DESCRIPTION_MAX = 320;
+
 /** The dot of the save status, its short note and the sentence in its tooltip. */
 function SaveStatus({ saving }: { saving: PostSaving }) {
   const { saveState, lastSaved, conflict, held, refused, isNew, published } = saving;
