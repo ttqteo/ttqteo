@@ -488,7 +488,14 @@ function Row({
               {post.title}
             </span>
           )}
-
+          {post.format === "html" && (
+            <span
+              data-html-mark
+              className="shrink-0 rounded border px-1 font-mono text-[10px] leading-4 text-muted-foreground"
+            >
+              HTML
+            </span>
+          )}
         </div>
         <div className="text-xs text-muted-foreground font-mono truncate">
           /{post.slug}

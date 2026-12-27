@@ -2,6 +2,12 @@
 
 import { Button } from "@/components/ui/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   countPosts,
   datasetFor,
   filterAndSortPosts,
@@ -74,13 +80,24 @@ function Browser({
               counts are worth keeping on screen. */}
           <FilterSheet counts={counts} />
           {/* No type picker here: the editor's own Type select covers all four
-              types, so choosing one up front only added a click. */}
-          <Button asChild>
-            <Link href="/admin/edit/new">
-              <PlusIcon className="w-4 h-4 mr-2" />
-              New
-            </Link>
-          </Button>
+              types. The format is picked here because it cannot be changed
+              later. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button>
+                <PlusIcon className="w-4 h-4 mr-2" />
+                New
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild>
+                <Link href="/admin/edit/new">Bài thường</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/admin/edit/new?format=html">Bài HTML</Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
