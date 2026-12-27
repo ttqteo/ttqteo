@@ -334,22 +334,19 @@ function occurrences(text: string, part: string): number {
   return count;
 }
 
+type Replaced = { ok: true; html: string } | { ok: false; error: string };
+
 /**
- * Apply exact text replacements on stored HTML, in order, so that a later one
- * sees the result of an earlier one. Each old text must occur exactly once at
- * its turn. Nothing is applied unless all of them are: a failure returns an
- * error and no HTML.
- *
- * The safety check runs once, on the whole result against the HTML before the
- * edit. A new text can be harmless alone and unsafe in its place, as `https://`
- * in an `href` that becomes `javascript:`.
+ * Apply exact text replacements on a text, in order, so that a later one sees
+ * the result of an earlier one. Each old text must occur exactly once at its
+ * turn. Nothing is applied unless all of them are: a failure returns an error
+ * and no HTML. The result is not checked and not rewritten, which is what an
+ * HTML post wants; a normal post goes through `applyReplacements`.
  */
-export function applyReplacements(
+export function replaceExactly(
   html: string,
   replacements: { old_text: string; new_text: string }[],
-): { ok: true; html: string } | { ok: false; error: string } {
-  if (replacements.length === 0) return { ok: true, html };
-
+): Replaced {
   let current = html;
   for (const [index, { old_text, new_text }] of replacements.entries()) {
     const which = `Replacement ${index + 1}`;
@@ -373,12 +370,30 @@ export function applyReplacements(
     const at = current.indexOf(old_text);
     current = current.slice(0, at) + new_text + current.slice(at + old_text.length);
   }
+  return { ok: true, html: current };
+}
+
+/**
+ * `replaceExactly` on the stored HTML of a normal post.
+ *
+ * The safety check runs once, on the whole result against the HTML before the
+ * edit. A new text can be harmless alone and unsafe in its place, as `https://`
+ * in an `href` that becomes `javascript:`.
+ */
+export function applyReplacements(
+  html: string,
+  replacements: { old_text: string; new_text: string }[],
+): Replaced {
+  if (replacements.length === 0) return { ok: true, html };
+
+  const replaced = replaceExactly(html, replacements);
+  if (!replaced.ok) return replaced;
 
   // The check reads what would be stored, the HTML as the parser writes it
   // back, and not the text as it was typed: a browser parses that string later.
   let stored: string;
   try {
-    stored = normalizeHtml(current);
+    stored = normalizeHtml(replaced.html);
   } catch {
     // parse5 7 overflowed the stack here. parse5 8 does not, but a throw must
     // still refuse the edit and not reach the caller.
