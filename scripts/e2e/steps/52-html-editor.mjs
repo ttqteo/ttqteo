@@ -554,6 +554,71 @@ export const steps = [
   },
 
   {
+    name: "html-editor-new-image",
+    timeoutMs: 180_000,
+    async run(ctx) {
+      const { page, context, baseUrl, fake, login } = ctx;
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
+      await login.asAdmin();
+      await page.goto(`${baseUrl}/admin/edit/new?format=html`);
+      await codeBox(page).waitFor();
+
+      // Uploads wait until the step lets them go.
+      let release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(`${fake.url}/storage/v1/object/blog-images/**`, async (route) => {
+        await gate;
+        await route.continue();
+      });
+
+      const title = "E2E editor new image";
+      const before = fake.blogs().length;
+      await field(page, "Tiêu đề").fill(title);
+      await codeBox(page).focus();
+      await paste(page, "<p>words of the new post</p>");
+      await giveImage(page, "paste");
+      const pending = page.getByRole("img", { name: "Đang tải ảnh lên" });
+      await pending.waitFor();
+
+      const notice = toast(page, "Ảnh đang tải lên. Đợi tải xong rồi lưu.");
+      await button(page, "Save Draft").click();
+      await notice.waitFor();
+      await sleep(1000);
+      assert.equal(fake.blogs().length, before, "a save during the upload made a row");
+      await ctx.shot("save during the upload is refused");
+      await notice.waitFor({ state: "detached" });
+
+      await page.locator('a[href="/admin"]:has(svg.lucide-arrow-left)').filter({ visible: true }).click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.getByText("Rời khỏi trang?", { exact: true }).waitFor();
+      await ctx.shot("leaving during the upload asks first");
+      await dialog.getByRole("button", { name: "Lưu nháp rồi thoát", exact: true }).click();
+      await notice.waitFor();
+      await sleep(1000);
+      assert.equal(await dialog.isVisible(), true, "the dialog stays open");
+      assert.equal(pathOf(page), "/admin/edit/new", "the page stays");
+      assert.equal(fake.blogs().length, before, "save and leave during the upload made a row");
+
+      await dialog.getByRole("button", { name: "Ở lại", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      release();
+      await pending.waitFor({ state: "detached" });
+      await until(async () => imagesIn(await boxText(page)).length === 1, "the tag");
+      const [tag] = imagesIn(await boxText(page));
+      await button(page, "Save Draft").click();
+      const row = await until(() => fake.blogs().find((b) => b.title === title), "the new row");
+      assert.ok(row.content.includes("<p>words of the new post</p>"), row.content);
+      assert.ok(row.content.includes(tag), row.content);
+      await until(() => pathOf(page) === `/admin/edit/${row.id}`, "the address of the new post");
+      await codeBox(page).waitFor();
+      await until(async () => (await boxText(page)).includes(tag), "the tag in the box of the new address");
+      await ctx.shot("saved with the image after the upload");
+    },
+  },
+
+  {
     name: "html-editor-keyboard",
     async run(ctx) {
       const { page, fake } = ctx;

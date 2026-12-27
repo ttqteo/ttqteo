@@ -390,6 +390,10 @@ export default function EditPostClient({
     [post, type, seriesTag, guideSection, guideOrder],
   );
 
+  // Told by the editor, which holds the upload: the hook for it here would put
+  // the image compressor in the first chunk of the route.
+  const [uploading, setUploading] = useState(false);
+
   const saving = usePostSaving({
     postId: initialData?.id ?? null,
     isNew,
@@ -399,6 +403,7 @@ export default function EditPostClient({
     setPost,
     buildPayload,
     onDraftSaved: () => setMode("preview"),
+    uploading,
   });
 
   const touchSlug = useSlugFromTitle({
@@ -953,6 +958,7 @@ export default function EditPostClient({
             onChange={(content) => setPost({ ...post, content })}
             stickyTop={isSplit ? "0px" : "100px"}
             handleRef={editorHandleRef}
+            onUploadingChange={setUploading}
           />
           </div>
         </div>

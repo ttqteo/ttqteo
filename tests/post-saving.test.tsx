@@ -23,10 +23,11 @@ type PageProps = {
   newDraftSlot?: string;
   /** The hook's `refuse`, told the text on screen as a page would know it. */
   refuse?: (content: string, publish: boolean | null) => string | null;
+  uploading?: boolean;
 };
 
 /** The smallest writing page: one text box over the hook and the chrome. */
-function Page({ postId = "p1", newDraftSlot, refuse }: PageProps) {
+function Page({ postId = "p1", newDraftSlot, refuse, uploading }: PageProps) {
   const [post, setPost] = useState<PostFields>({
     title: "Bài",
     slug: "bai",
@@ -45,6 +46,7 @@ function Page({ postId = "p1", newDraftSlot, refuse }: PageProps) {
     buildPayload,
     newDraftSlot,
     refuse: refuse && ((publish) => refuse(post.content, publish)),
+    uploading,
   });
   return (
     <>
@@ -179,6 +181,81 @@ describe("refuse", () => {
 
     expect(sent()).toEqual([expect.objectContaining({ content: "big page", expected_updated_at: V1 })]);
     expect(screen.queryByText(REASON)).toBeNull();
+  });
+});
+
+describe("uploading", () => {
+  const NOTICE = "Ảnh đang tải lên. Đợi tải xong rồi lưu.";
+  /** The leave guard of a closed or reloaded tab, as the browser would ask it. */
+  const unloadPrevented = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const clickLink = async () => {
+    fireEvent.click(screen.getByText("elsewhere"));
+    await settle();
+  };
+  const withLink = (uploading: boolean, postId: string | null = "p1") => (
+    <>
+      <a href="/admin">elsewhere</a>
+      <Page postId={postId} uploading={uploading} />
+    </>
+  );
+
+  it("sends nothing for a new post while an upload runs, and sends it once the upload ended", async () => {
+    const view = render(<Page postId={null} uploading />);
+    await settle();
+    type("words");
+
+    await press("Save Draft");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(toast.error.mock.calls).toEqual([[NOTICE]]);
+
+    view.rerender(<Page postId={null} uploading={false} />);
+    await press("Save Draft");
+    expect(sent()).toMatchObject([{ content: "words" }]);
+  });
+
+  it("saves a post that has an id while an upload runs", async () => {
+    render(<Page postId="p1" uploading />);
+    await settle();
+    type("words");
+
+    await press("Save Draft");
+
+    expect(sent()).toMatchObject([{ content: "words" }]);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("does not save and leave while an upload runs, and keeps the dialog open", async () => {
+    render(withLink(true));
+    await settle();
+    type("words");
+    await clickLink();
+
+    await press("Lưu nháp rồi thoát");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(toast.error.mock.calls).toEqual([[NOTICE]]);
+  });
+
+  it("guards unchanged text only while an upload runs", async () => {
+    const view = render(withLink(true));
+    await settle();
+
+    expect(unloadPrevented()).toBe(true);
+    await clickLink();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    await press("Ở lại");
+
+    view.rerender(withLink(false));
+    await settle();
+    expect(unloadPrevented()).toBe(false);
+    await clickLink();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
 

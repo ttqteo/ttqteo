@@ -74,6 +74,8 @@ interface SimpleEditorProps {
    * editor nằm sau `next/dynamic` và prop thường thì chắc chắn đi qua được.
    */
   handleRef?: React.MutableRefObject<SimpleEditorHandle | null>;
+  /** Told when the first upload starts and when the last one ends. */
+  onUploadingChange?: (uploading: boolean) => void;
 }
 
 /**
@@ -188,8 +190,12 @@ export function SimpleEditor({
   onChange,
   stickyTop = null,
   handleRef,
+  onUploadingChange,
 }: SimpleEditorProps) {
   const { uploadImage, isUploading } = useImageUpload();
+  useEffect(() => {
+    onUploadingChange?.(isUploading);
+  }, [isUploading, onUploadingChange]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pastePrompt, setPastePrompt] = useState<PastePrompt | null>(null);
   const [promptCoords, setPromptCoords] = useState<{ top: number; left: number } | null>(

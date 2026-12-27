@@ -122,6 +122,7 @@ export default function EditHtmlClient({
     buildPayload,
     newDraftSlot: NEW_DRAFT_SLOT,
     refuse,
+    uploading: isUploading,
   });
 
   const touchSlug = useSlugFromTitle({ title: post.title, isNew, setPost });

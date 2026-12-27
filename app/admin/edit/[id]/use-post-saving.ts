@@ -41,6 +41,9 @@ export type PostFields = {
 /** How long the editor sits still before a draft is written. */
 const AUTOSAVE_MS = 5000;
 
+/** Said by a save that would replace the page while an upload is running. */
+const UPLOADING_MESSAGE = "Ảnh đang tải lên. Đợi tải xong rồi lưu.";
+
 /** The text of the post the way the local draft and the baseline hold it. */
 function bodyOf(post: PostFields): EditorDraftBody {
   return {
@@ -88,6 +91,11 @@ type UsePostSavingOptions<T extends PostFields> = {
    * autosave. The autosave one is asked on every render, so keep it cheap.
    */
   refuse?: (publish: boolean | null) => string | null;
+  /**
+   * An image is on its way into the text. Its tag is lost if the page is
+   * replaced before it lands, and it counts as unsaved work for the leave guards.
+   */
+  uploading?: boolean;
 };
 
 export type PostSaving = ReturnType<typeof usePostSaving>;
@@ -109,6 +117,7 @@ export function usePostSaving<T extends PostFields>({
   onDraftSaved,
   newDraftSlot,
   refuse,
+  uploading = false,
 }: UsePostSavingOptions<T>) {
   const router = useRouter();
   // Where the local draft of this tab lives.
@@ -363,7 +372,10 @@ export function usePostSaving<T extends PostFields>({
     turn,
   ]);
 
-  // Leaving with the server behind. Two mechanisms, because a page can be left
+  // Whether leaving now would lose something.
+  const unsafeToLeave = dirtyVsServer || uploading;
+
+  // Leaving with the server behind, or an upload running. Two mechanisms, because a page can be left
   // two different ways and only one of them is ours to handle.
   //
   // A reload, a closed tab or a typed URL tears the document down, and the only
@@ -371,7 +383,7 @@ export function usePostSaving<T extends PostFields>({
   // own generic prompt — the wording is fixed and cannot be replaced with a
   // dialog of ours, by design, so that pages cannot fake a system message.
   useEffect(() => {
-    if (!dirtyVsServer) return;
+    if (!unsafeToLeave) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       // The reload button of the conflict notice: the text is in the local
       // draft, so there is nothing for the browser's prompt to protect.
@@ -382,14 +394,14 @@ export function usePostSaving<T extends PostFields>({
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirtyVsServer]);
+  }, [unsafeToLeave]);
 
   // In-app navigation never unloads the document, so `beforeunload` is silent
   // for it and the App Router exposes no navigation event to hook. Catching the
   // click before the router sees it is what is left — and it means the back
   // arrow, the admin nav and any other in-app link all go through one guard.
   useEffect(() => {
-    if (!dirtyVsServer) return;
+    if (!unsafeToLeave) return;
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented) return;
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
@@ -405,7 +417,7 @@ export function usePostSaving<T extends PostFields>({
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [dirtyVsServer]);
+  }, [unsafeToLeave]);
 
   // The "đang viết" offer should point at the most recent thing being written,
   // which is what the debounce below keeps true for a saved post.
@@ -472,6 +484,12 @@ export function usePostSaving<T extends PostFields>({
     const refusal = refuse?.(publish);
     if (refusal) {
       toast.error(refusal);
+      return;
+    }
+    // A first save and a "save and leave" replace the page, and with it the
+    // editor the upload would put its tag into.
+    if (uploading && (saver.postId === null || leaveTo)) {
+      toast.error(UPLOADING_MESSAGE);
       return;
     }
     // Set here and not only by the effect that follows `loadingAction`: an

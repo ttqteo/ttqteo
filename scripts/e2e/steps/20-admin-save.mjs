@@ -495,6 +495,57 @@ export const steps = [
   },
 
   {
+    name: "editor-new-post-image",
+    async run(ctx) {
+      const { page, fake } = ctx;
+      const slug = "2026/12/16/e2e-new-post-image";
+      const rowsBefore = fake.blogs().length;
+      const sent = await openNewEditor(ctx);
+
+      // The upload waits until the step lets it go.
+      let release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(`${fake.url}/storage/v1/object/blog-images/**`, async (route) => {
+        await gate;
+        await route.continue();
+      });
+
+      await fillNewPost(page, { title: "E2E new post with an image", slug, text: "Words before the image." });
+      // A 1x1 GIF, which is uploaded as it is.
+      await page.locator(".ProseMirror").evaluate((node, base64) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const data = new DataTransfer();
+        data.items.add(new File([bytes], "picture.gif", { type: "image/gif" }));
+        node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+      }, "R0lGODlhAQABAIAAAP8AAP///ywAAAAAAQABAAACAkQBADs=");
+      const pending = page.getByLabel("Đang tải ảnh lên");
+      await pending.waitFor();
+
+      await button(page, "Save Draft").click();
+      await toasts(page, "error").filter({ hasText: "Ảnh đang tải lên. Đợi tải xong rồi lưu." }).waitFor();
+      await sleep(1000);
+      assert.equal(sent.length, 0, "a save during the upload was sent");
+      assert.equal(fake.blogs().length, rowsBefore, "a save during the upload made a row");
+      await ctx.shot("new-post-save-refused-during-the-upload");
+
+      release();
+      await pending.waitFor({ state: "detached" });
+      const image = page.locator(".ProseMirror img[src*='/blog-images/']");
+      await image.waitFor();
+      const address = await image.getAttribute("src");
+      await button(page, "Save Draft").click();
+      const created = await until(() => fake.blog(slug), "the new post to reach the fake");
+      await until(() => pathOf(page) === editPath(created.id), "the address of the new post");
+      assert.ok(created.content.includes("Words before the image."), created.content);
+      assert.ok(created.content.includes(address), created.content);
+      await page.locator(`.ProseMirror img[src="${address}"]`).waitFor({ state: "attached" });
+      await ctx.shot("new-post-saved-with-the-image");
+    },
+  },
+
+  {
     name: "editor-new-post-slug-taken",
     async run(ctx) {
       const { page, fake } = ctx;
