@@ -9,17 +9,14 @@ import { CodeIndent } from "./extensions/code-indent";
 import { CodeHighlighting } from "./extensions/code-highlighting";
 import { ListNesting, indentList } from "./extensions/list-nesting";
 import { SmartArrows } from "./extensions/smart-arrows";
-import {
-  ImageUpload,
-  imageFilesFrom,
-  startImageUpload,
-} from "./extensions/image-upload";
+import { ImageUpload, startImageUpload } from "./extensions/image-upload";
 import { TableBubble } from "./table-bubble";
 import { FormatBubble } from "./format-bubble";
 import { linkBubbleShouldShow } from "./editor-bubbles";
 import { focusContentStart, resumeWriting } from "./editor-focus";
 import { bareUrl, type UnfurlResult } from "@/lib/unfurl";
 import { parseYoutubeUrl, youtubeEmbedSrc } from "@/lib/youtube";
+import { imageFilesFrom } from "@/lib/image-files";
 import {
   List,
   ListOrdered,
