@@ -368,9 +368,30 @@ function sessionCookies(baseUrl, supabaseUrl, session) {
 }
 
 /**
+ * Makes `goto` and `reload` of a page wait out React's hidden copy. Streamed
+ * content arrives in a `<div hidden id="S:n">` that React moves into place a
+ * little later. A page that hydrates first draws the content itself, so for a
+ * moment it is in the document twice and a strict locator of a step finds both.
+ * No new copy can arrive after `load`, so waiting for none to be left is enough.
+ * A copy that never leaves fails the step at the context's default timeout.
+ */
+function waitOutHiddenCopy(page) {
+  for (const method of ["goto", "reload"]) {
+    const load = page[method].bind(page);
+    page[method] = async (...args) => {
+      const response = await load(...args);
+      await page.waitForFunction(() => !document.querySelector('[hidden][id^="S:"]'));
+      return response;
+    };
+  }
+}
+
+/**
  * What a step gets:
- *   page, context      Playwright page and its (fresh) browser context
- *   baseUrl            where the site answers
+ *   page, context      Playwright page and its (fresh) browser context. `goto`
+ *                      and `reload` of every page of the context return once
+ *                      React's hidden copy of the content is gone
+ *   baseUrl           where the site answers
  *   shot(name, opts)   screenshot of the state the step names; { fullPage: true }
  *                      takes the whole page, not just the viewport
  *   login              as(user, opts), asAdmin(opts), asOtherUser(opts), asNobody():
@@ -452,7 +473,8 @@ async function runStep(step, env) {
   });
   context.setDefaultTimeout(15_000);
   context.on("page", (p) => {
-    p.on("console", (msg) => {
+    waitOutHiddenCopy(p);
+    p.on("console",(msg) => {
       if (msg.type() === "error") record(`console.error ${p.url()}: ${msg.text()}`);
     });
     p.on("pageerror", (error) => record(`pageerror ${p.url()}: ${error.message}`));
