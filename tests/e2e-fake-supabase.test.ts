@@ -91,3 +91,12 @@ describe("a PATCH of a post", () => {
     expect(rowOf(first.id)?.slug).toBe("tests/slug-one");
   });
 });
+
+describe("the format column", () => {
+  it("is normal for a seeded post, and keeps html when given", () => {
+    const plain = seed("tests/format-plain", "Plain");
+    const html = fake.seedBlog({ slug: "tests/format-html", title: "Html", format: "html" }) as Row;
+    expect(fake.blog(plain.id)).toMatchObject({ format: "normal" });
+    expect(fake.blog(html.id)).toMatchObject({ format: "html" });
+  });
+});

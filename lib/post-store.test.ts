@@ -88,6 +88,16 @@ describe("updatePost: what it writes", () => {
     expect(db.get(id)!.id).toBe("p1");
   });
 
+  it("leaves the format alone, and writes the rest of the patch", async () => {
+    db.rows.find((r) => r.id === id)!.format = "html";
+
+    const result = await updatePost(db.client, id, { format: "normal", title: "New" }, V1);
+
+    expect(result.status).toBe("ok");
+    expect(Object.keys(lastUpdate()!.payload!).sort()).toEqual(["title", "updated_at"]);
+    expect(db.get(id)).toMatchObject({ format: "html", title: "New" });
+  });
+
   it("sets updated_at itself, to the time of the write", async () => {
     const result = await updatePost(db.client, id, { title: "New" }, V1);
     expect(result.status === "ok" && result.post.updated_at).toBe(
@@ -297,6 +307,24 @@ describe("insertPost", () => {
       "title",
       "type",
     ]);
+  });
+
+  it("does not name format for a normal post, and names it for an HTML post", async () => {
+    const sent = () => Object.keys(db.calls.filter((call) => call.op === "insert").at(-1)!.payload!);
+    await insertPost(db.client, "u", draft);
+    expect(sent()).not.toContain("format");
+
+    await insertPost(db.client, "u", { ...draft, slug: "html-one", format: "html" });
+    expect(sent()).toContain("format");
+  });
+
+  it("works for a normal post when the column is missing, and is an error for an HTML one", async () => {
+    const old = createFakeBlogs({ missing: ["format"] });
+    expect((await insertPost(old.client, "u", draft)).status).toBe("ok");
+    expect((await insertPost(old.client, "u", { ...draft, slug: "h", format: "html" })).status).toBe(
+      "error",
+    );
+    expect(old.rows).toHaveLength(1);
   });
 
   it("is a draft whatever the caller passes at runtime", async () => {

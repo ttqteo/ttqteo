@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /**
  * A small in-memory stand-in for the part of the Supabase client that the post
  * code uses on the `blogs` table: select, insert, update and delete with `eq`,
- * `neq` and `is` filters, `order`, `limit`, `single` and `maybeSingle`.
+ * `neq`, `is`, `not` and `ilike` filters, `order`, `limit`, `single` and `maybeSingle`.
  *
  * It behaves like the database where the post code depends on it:
  * - a filter is applied to the rows, so a write with a stale `updated_at` really
@@ -13,11 +13,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *   that went through `Date` (milliseconds) no longer matches;
  * - the slug is unique (error code 23505);
  * - the table policy: with `admin: false` the reader only sees published rows
- *   and every write changes zero rows, with no error, as RLS does.
+ *   and every write changes zero rows, with no error, as RLS does;
+ * - a column in `missing` is one the database has not got yet: a select that
+ *   names it (or filters or sorts on it) fails with 42703, a write that sends it
+ *   with PGRST204, and `*` leaves it out.
  */
 
 export type FakeRow = Record<string, unknown>;
-export type FakeFilter = { column: string; op: "eq" | "neq" | "is"; value: unknown };
+export type FakeFilter = { column: string; op: "eq" | "neq" | "is" | "not" | "ilike"; value: unknown };
 export type FakeCall = {
   op: "select" | "insert" | "update" | "delete";
   payload?: FakeRow;
@@ -61,6 +64,16 @@ function matches(row: FakeRow, filter: FakeFilter): boolean {
   const timestamp = TIMESTAMP_COLUMNS.has(filter.column);
   const same = (a: unknown, b: unknown) => (timestamp ? instant(a) === instant(b) : a === b);
   if (filter.op === "is") return (have ?? null) === filter.value;
+  // Only `not ... is` is used by the post code, so that is all `not` means here.
+  if (filter.op === "not") return (have ?? null) !== filter.value;
+  if (filter.op === "ilike") {
+    if (typeof have !== "string") return false;
+    const source = String(filter.value)
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/%/g, ".*")
+      .replace(/_/g, ".");
+    return new RegExp(`^${source}$`, "is").test(have);
+  }
   if (filter.op === "neq") return !same(have, filter.value);
   return same(have, filter.value);
 }
@@ -69,12 +82,24 @@ type Mode = "select" | "insert" | "update" | "delete";
 type Shape = "many" | "single" | "maybe";
 type Result = { data: unknown; error: FakeError | null };
 
-export function createFakeBlogs({ admin = true }: { admin?: boolean } = {}): FakeBlogs {
+export function createFakeBlogs({
+  admin = true,
+  missing = [],
+}: { admin?: boolean; missing?: string[] } = {}): FakeBlogs {
   const rows: FakeRow[] = [];
   const calls: FakeCall[] = [];
   let nextId = 1;
   let pendingFailure: FakeError | null = null;
   let pendingReadFailure: FakeError | null = null;
+
+  const drop = (row: FakeRow): FakeRow => {
+    for (const column of missing) delete row[column];
+    return row;
+  };
+  const unknownColumn = (column: string): FakeError => ({
+    code: "42703",
+    message: `column blogs.${column} does not exist`,
+  });
 
   const slugTaken = (slug: unknown, exceptId: unknown) =>
     rows.some((r) => r.slug === slug && r.id !== exceptId);
@@ -93,6 +118,7 @@ export function createFakeBlogs({ admin = true }: { admin?: boolean } = {}): Fak
       content: "",
       is_published: false,
       type: "article",
+      format: "normal",
       tags: null,
       guide_section: null,
       guide_order: null,
@@ -154,6 +180,14 @@ export function createFakeBlogs({ admin = true }: { admin?: boolean } = {}): Fak
       this.filters.push({ column, op: "is", value });
       return this;
     }
+    not(column: string, op: "is", value: unknown) {
+      this.filters.push({ column, op: "not", value });
+      return this;
+    }
+    ilike(column: string, pattern: string) {
+      this.filters.push({ column, op: "ilike", value: pattern });
+      return this;
+    }
     order(column: string, options?: { ascending?: boolean }) {
       this.sort = { column, ascending: options?.ascending ?? true };
       return this;
@@ -206,6 +240,27 @@ export function createFakeBlogs({ admin = true }: { admin?: boolean } = {}): Fak
         filters: [...this.filters],
       });
 
+      // A column the database has not got fails the whole statement, before any row.
+      const named = [
+        ...(this.columns && this.columns.trim() !== "*"
+          ? this.columns.split(",").map((c) => c.trim())
+          : []),
+        ...this.filters.map((f) => f.column),
+        ...(this.sort ? [this.sort.column] : []),
+      ];
+      const unknown = named.find((column) => missing.includes(column));
+      if (unknown) return { data: null, error: unknownColumn(unknown) };
+      const sent = Object.keys(this.payload ?? {}).find((column) => missing.includes(column));
+      if (sent) {
+        return {
+          data: null,
+          error: {
+            code: "PGRST204",
+            message: `Could not find the '${sent}' column of 'blogs' in the schema cache`,
+          },
+        };
+      }
+
       const visible = (row: FakeRow) => admin || row.is_published === true;
       const selected = rows.filter(
         (row) => visible(row) && this.filters.every((f) => matches(row, f)),
@@ -235,7 +290,7 @@ export function createFakeBlogs({ admin = true }: { admin?: boolean } = {}): Fak
       }
 
       if (this.mode === "insert") {
-        const row = { ...draft(), ...normalise(this.payload ?? {}) };
+        const row = drop({ ...draft(), ...normalise(this.payload ?? {}) });
         if (!admin) return { data: this.returning ? [] : null, error: null };
         if (slugTaken(row.slug, row.id)) return { data: null, error: duplicate };
         rows.push(row);
@@ -271,7 +326,7 @@ export function createFakeBlogs({ admin = true }: { admin?: boolean } = {}): Fak
     rows,
     calls,
     seed(row = {}) {
-      const stored = { ...draft(), ...normalise(row) };
+      const stored = drop({ ...draft(), ...normalise(row) });
       rows.push(stored);
       return stored;
     },

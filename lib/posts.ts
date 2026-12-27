@@ -1,3 +1,4 @@
+import { toPostFormat, type PostFormat } from "@/lib/html-post";
 import { getAllBlogs } from "@/lib/markdown";
 import { normalizeType, toUnifiedMdxPost } from "@/lib/post-mapping";
 import { extractPrivateNotes, PRIVATE_NOTE_ATTR, stripPrivateNotes } from "@/lib/private-note";
@@ -29,6 +30,8 @@ export type UnifiedPost = {
   tags?: string;
   guideSection?: string;
   guideOrder?: number;
+  /** Left out means normal. */
+  format?: PostFormat;
 };
 
 export type PostsView = "active" | "trash";
@@ -44,30 +47,31 @@ type PostRowQuery = (
   columns: string
 ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 
+/** Columns a database may not have got yet, each with the error message that says so. */
+const OPTIONAL_COLUMNS = [
+  { columns: ["type"], missing: /'?type'? column|column .*type.* does not exist/i },
+  { columns: ["tags"], missing: /tags/i },
+  { columns: ["guide_section", "guide_order"], missing: /guide_(section|order)/i },
+  { columns: ["format"], missing: /format/i },
+];
+
 /**
  * Runs `runQuery` with progressively fewer optional columns, so the site keeps
- * working against a DB that predates the `type` / `tags` migrations.
+ * working against a DB that predates any of the migrations. The database names
+ * one missing column at a time, in any order, so this goes on until none is left.
  */
 async function selectPostRows(runQuery: PostRowQuery): Promise<UnifiedPost[]> {
-  let { data, error } = await runQuery(
-    `${BASE_COLUMNS}, type, tags, guide_section, guide_order`
-  );
-  let hasType = true;
-  let hasTags = true;
-  let hasGuide = true;
-  if (error && /guide_(section|order)/i.test(error.message)) {
-    hasGuide = false;
-    ({ data, error } = await runQuery(`${BASE_COLUMNS}, type, tags`));
-  }
-  if (error && /tags/i.test(error.message)) {
-    hasTags = false;
-    ({ data, error } = await runQuery(
-      hasGuide ? `${BASE_COLUMNS}, type, guide_section, guide_order` : `${BASE_COLUMNS}, type`
-    ));
-  }
-  if (error && /'?type'? column|column .*type.* does not exist/i.test(error.message)) {
-    hasType = false;
-    ({ data, error } = await runQuery(hasTags ? `${BASE_COLUMNS}, tags` : BASE_COLUMNS));
+  let optional = OPTIONAL_COLUMNS;
+  const select = () =>
+    runQuery([BASE_COLUMNS, ...optional.flatMap((group) => group.columns)].join(", "));
+
+  let { data, error } = await select();
+  while (error) {
+    const { message } = error;
+    const absent = optional.find((group) => group.missing.test(message));
+    if (!absent) break;
+    optional = optional.filter((group) => group !== absent);
+    ({ data, error } = await select());
   }
   if (error) {
     console.error("[posts] supabase error:", error.message);
@@ -80,19 +84,18 @@ async function selectPostRows(runQuery: PostRowQuery): Promise<UnifiedPost[]> {
     slug: String(r.slug),
     title: (r.title as string) || "Untitled",
     description: (r.description as string | null) ?? undefined,
-    type: hasType ? normalizeType(r.type) : "article",
+    // A column that was left out reads as absent, and these are its defaults.
+    type: normalizeType(r.type),
     isPublished: !!r.is_published,
     source: "supabase" as const,
     createdAt: (r.created_at as string) || (r.updated_at as string) || new Date().toISOString(),
     updatedAt: (r.updated_at as string) || (r.created_at as string) || new Date().toISOString(),
     deletedAt: (r.deleted_at as string | null) ?? null,
-    tags: hasTags ? ((r.tags as string | null) ?? undefined) : undefined,
-    guideSection: hasGuide
-      ? ((r.guide_section as string | null) ?? undefined)
-      : undefined,
+    tags: (r.tags as string | null) ?? undefined,
+    guideSection: (r.guide_section as string | null) ?? undefined,
     // numeric column: PostgREST tra ve string, luon boc Number()
-    guideOrder:
-      hasGuide && r.guide_order != null ? Number(r.guide_order) : undefined,
+    guideOrder: r.guide_order != null ? Number(r.guide_order) : undefined,
+    format: toPostFormat(r.format),
   }));
 }
 
@@ -136,6 +139,7 @@ export type SupabasePostFull = {
   tags: string | null;
   guideSection: string | null;
   guideOrder: number | null;
+  format: PostFormat;
 };
 
 export async function getSupabasePostBySlug(slug: string): Promise<SupabasePostFull | null> {
@@ -170,7 +174,28 @@ export async function getPublishedSupabasePostBySlug(
   // Ghi chú riêng của người viết bị cắt ngay tại đây, nên không trang công khai
   // nào nhận được nó: không thân bài, không mục lục (tính từ chính chuỗi này),
   // không payload RSC gửi xuống trình duyệt.
-  return post && { ...post, content: stripPrivateNotes(post.content) };
+  // An HTML post is the author's own page and is served exactly as stored.
+  if (!post || post.format === "html") return post;
+  return { ...post, content: stripPrivateNotes(post.content) };
+}
+
+/**
+ * The HTML of a live HTML post, exactly as stored, through the cookie-free
+ * client. `null` for anything else, a database that has no `format` column
+ * included. A failure throws, so it is never cached as "not there".
+ */
+export async function getPublishedHtmlContent(slug: string): Promise<string | null> {
+  const { data, error } = await supabasePublic
+    .from("blogs")
+    .select("*")
+    .eq("slug", slug)
+    .eq("is_published", true)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (error) throw new Error(`[posts] supabase error: ${error.message}`);
+  if (!data || toPostFormat(data.format) !== "html") return null;
+  return (data.content as string | null) ?? "";
 }
 
 export type PostWithNotes = {
@@ -196,7 +221,8 @@ export async function getPostsWithPrivateNotes(): Promise<PostWithNotes[]> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("blogs")
-    .select("id, slug, title, is_published, created_at, updated_at, content")
+    // Not a list of columns, so a database with no `format` column still answers.
+    .select("*")
     .is("deleted_at", null)
     .ilike("content", `%${PRIVATE_NOTE_ATTR}%`)
     .order("updated_at", { ascending: false });
@@ -207,6 +233,8 @@ export async function getPostsWithPrivateNotes(): Promise<PostWithNotes[]> {
   }
 
   return ((data || []) as Record<string, unknown>[]).flatMap((r) => {
+    // An HTML post has no private notes: its text is the author's own page.
+    if (toPostFormat(r.format) === "html") return [];
     const notes = extractPrivateNotes((r.content as string) || "");
     if (notes.length === 0) return [];
     return [
@@ -242,6 +270,7 @@ function mapPostRow(
     tags: (r.tags as string | null) ?? null,
     guideSection: (r.guide_section as string | null) ?? null,
     guideOrder: r.guide_order != null ? Number(r.guide_order) : null,
+    format: toPostFormat(r.format),
   };
 }
 
