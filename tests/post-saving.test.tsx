@@ -1,0 +1,235 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useCallback, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorHeader, LeaveDialog, SaveNotices } from "@/app/admin/edit/[id]/editor-chrome";
+import { usePostSaving, type PostFields } from "@/app/admin/edit/[id]/use-post-saving";
+import { readEditorDraft } from "@/lib/editor-draft";
+
+const { router, toast } = vi.hoisted(() => ({
+  router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("sonner", () => ({ toast }));
+
+const V1 = "2026-12-16T03:28:47.586552+00:00";
+const V2 = "2026-12-16T03:30:00.000001+00:00";
+const AUTOSAVE_MS = 5000;
+const REASON = "trang quá lớn";
+
+type PageProps = {
+  postId?: string | null;
+  newDraftSlot?: string;
+  /** The hook's `refuse`, told the text on screen as a page would know it. */
+  refuse?: (content: string, publish: boolean | null) => string | null;
+};
+
+/** The smallest writing page: one text box over the hook and the chrome. */
+function Page({ postId = "p1", newDraftSlot, refuse }: PageProps) {
+  const [post, setPost] = useState<PostFields>({
+    title: "Bài",
+    slug: "bai",
+    description: "",
+    content: "",
+    tags: "",
+  });
+  const buildPayload = useCallback(() => ({ ...post }), [post]);
+  const saving = usePostSaving({
+    postId,
+    isNew: postId === null,
+    version: postId === null ? null : V1,
+    initialPublished: false,
+    post,
+    setPost,
+    buildPayload,
+    newDraftSlot,
+    refuse: refuse && ((publish) => refuse(post.content, publish)),
+  });
+  return (
+    <>
+      <EditorHeader saving={saving} />
+      <SaveNotices saving={saving} />
+      <LeaveDialog saving={saving} />
+      <textarea
+        aria-label="code"
+        value={post.content}
+        onChange={(event) => setPost({ ...post, content: event.target.value })}
+      />
+    </>
+  );
+}
+
+const settle = async () => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+};
+const wait = async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+  await settle();
+};
+const type = (value: string) =>
+  fireEvent.change(screen.getByLabelText("code"), { target: { value } });
+const press = async (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await settle();
+};
+const code = () => (screen.getByLabelText("code") as HTMLTextAreaElement).value;
+
+/** Refuses any text that holds "big", for autosave and both buttons, while `limit.on`. */
+const refuseBig = (limit: { on: boolean }) => (content: string) =>
+  limit.on && content.includes("big") ? REASON : null;
+
+let fetchMock: ReturnType<typeof vi.fn>;
+const sent = () =>
+  fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  toast.success.mockClear();
+  toast.error.mockClear();
+  fetchMock = vi.fn(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ id: "p1", updated_at: V2 }),
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("refuse", () => {
+  it("keeps a refused autosave in the local draft, sends nothing and says why", async () => {
+    render(<Page refuse={refuseBig({ on: true })} />);
+    await settle();
+
+    type("big page");
+    await wait(AUTOSAVE_MS * 3);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(readEditorDraft("p1")?.content).toBe("big page");
+    expect(screen.getByText(REASON)).toBeTruthy();
+    expect(screen.getByTitle(REASON)).toBeTruthy();
+  });
+
+  it("sends nothing from a refused button, and shows the reason in a toast", async () => {
+    render(<Page refuse={refuseBig({ on: true })} />);
+    await settle();
+
+    type("big page");
+    await press("Save Draft");
+    await press("Publish");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(toast.error.mock.calls).toEqual([[REASON], [REASON]]);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("asks a button save with what it would publish, and an autosave with null", async () => {
+    const refuse = vi.fn((_content: string, publish: boolean | null) =>
+      publish === true ? REASON : null,
+    );
+    render(<Page refuse={refuse} />);
+    await settle();
+    expect(refuse).toHaveBeenLastCalledWith("", null);
+
+    type("words");
+    await press("Publish");
+    expect(refuse).toHaveBeenCalledWith("words", true);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await press("Save Draft");
+    expect(refuse).toHaveBeenCalledWith("words", false);
+    expect(sent()).toMatchObject([{ content: "words", is_published: false }]);
+  });
+
+  it("sends again once the text no longer has the reason", async () => {
+    render(<Page refuse={refuseBig({ on: true })} />);
+    await settle();
+
+    type("big page");
+    await wait(AUTOSAVE_MS);
+    type("small page");
+    expect(screen.queryByText(REASON)).toBeNull();
+    await wait(AUTOSAVE_MS);
+
+    expect(sent()).toEqual([expect.objectContaining({ content: "small page", expected_updated_at: V1 })]);
+  });
+
+  it("sends the same text once the reason is gone without a change of it", async () => {
+    const limit = { on: true };
+    const view = render(<Page refuse={refuseBig(limit)} />);
+    await settle();
+
+    type("big page");
+    await wait(AUTOSAVE_MS);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    limit.on = false;
+    view.rerender(<Page refuse={refuseBig(limit)} />);
+    await wait(AUTOSAVE_MS);
+
+    expect(sent()).toEqual([expect.objectContaining({ content: "big page", expected_updated_at: V1 })]);
+    expect(screen.queryByText(REASON)).toBeNull();
+  });
+});
+
+describe("newDraftSlot", () => {
+  const writeDraft = async (slot: string | undefined, text: string) => {
+    render(<Page postId={null} newDraftSlot={slot} />);
+    await settle();
+    type(text);
+    await wait(AUTOSAVE_MS);
+    cleanup();
+  };
+
+  it("keeps the drafts of new posts of different slots apart", async () => {
+    await writeDraft("html", "an HTML page");
+
+    expect(readEditorDraft("html")?.content).toBe("an HTML page");
+    expect(readEditorDraft(null)).toBeNull();
+
+    // A new post of today's slot is not offered it.
+    render(<Page postId={null} />);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Khôi phục" })).toBeNull();
+    cleanup();
+
+    await writeDraft(undefined, "normal words");
+    render(<Page postId={null} newDraftSlot="html" />);
+    await settle();
+    await press("Khôi phục");
+    expect(code()).toBe("an HTML page");
+  });
+
+  it("drops only its own draft on 'Bỏ qua'", async () => {
+    await writeDraft(undefined, "normal words");
+    await writeDraft("html", "an HTML page");
+
+    render(<Page postId={null} newDraftSlot="html" />);
+    await settle();
+    await press("Bỏ qua");
+
+    expect(readEditorDraft("html")).toBeNull();
+    expect(readEditorDraft(null)?.content).toBe("normal words");
+  });
+
+  it("leaves a post that has an id in the slot of its id", async () => {
+    render(<Page postId="p1" newDraftSlot="html" />);
+    await settle();
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+    type("words");
+    await wait(AUTOSAVE_MS);
+
+    expect(readEditorDraft("p1")?.content).toBe("words");
+    expect(readEditorDraft("html")).toBeNull();
+  });
+});
