@@ -59,9 +59,16 @@ const theme = EditorView.theme({
     backgroundColor: "hsl(var(--background))",
     fontSize: "13px",
   },
-  "&.cm-focused": {
-    outline: "1px solid hsl(var(--ring))",
-    outlineOffset: "-1px",
+  // Viền khi có con trỏ là một lớp phủ: cột số dòng và bảng tìm kiếm của
+  // CodeMirror có nền đặc và z-index (200, 300), che mất outline của ô.
+  "&.cm-focused": { outline: "none" },
+  "&.cm-focused::after": {
+    content: '""',
+    position: "absolute",
+    inset: "0",
+    border: "1px solid hsl(var(--ring))",
+    pointerEvents: "none",
+    zIndex: "301",
   },
   ".cm-scroller": {
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",

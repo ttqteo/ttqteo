@@ -391,7 +391,7 @@ function waitOutHiddenCopy(page) {
  *   page, context      Playwright page and its (fresh) browser context. `goto`
  *                      and `reload` of every page of the context return once
  *                      React's hidden copy of the content is gone
- *   baseUrl           where the site answers
+ *   baseUrl            where the site answers
  *   shot(name, opts)   screenshot of the state the step names; { fullPage: true }
  *                      takes the whole page, not just the viewport
  *   login              as(user, opts), asAdmin(opts), asOtherUser(opts), asNobody():
@@ -474,7 +474,7 @@ async function runStep(step, env) {
   context.setDefaultTimeout(15_000);
   context.on("page", (p) => {
     waitOutHiddenCopy(p);
-    p.on("console",(msg) => {
+    p.on("console", (msg) => {
       if (msg.type() === "error") record(`console.error ${p.url()}: ${msg.text()}`);
     });
     p.on("pageerror", (error) => record(`pageerror ${p.url()}: ${error.message}`));
