@@ -319,6 +319,9 @@ frame, the preview, both route handlers, the API and the MCP tools import from i
 - Tab indents. Escape and then Tab leaves the box, which CodeMirror has built in, and the box says so to screen readers.
 - While an image uploads, its place is a mark that is not part of the text and moves with it. The tag goes in as one
   undo step of its own.
+- An image still uploading counts as unsaved work, in both editors. The first save of a new post and "save and leave" are
+  refused with a message until the upload ends: both replace the page, and the tag would have nowhere to go. Every other
+  save goes on as before. Leaving during an upload asks first.
 - The rule for which paste is an image is the one of today's editor. It moves out of the TipTap file to
   `lib/image-files.ts`, so the code box does not load TipTap.
 
