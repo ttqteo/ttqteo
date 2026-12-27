@@ -909,3 +909,36 @@ body:has(.own-footer) .site-footer {
 @keyframes fx-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes fx-draw-right { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes fx-draw-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* An HTML post (components/html-post-page.tsx) is the author's own page: the
+   site draws the bar, and the frame takes the rest of the window. The shell
+   gets the dynamic viewport height, so a phone browser's own bar does not cover
+   the end of the page, and the toolbar's padding on the shell is inside it. The
+   window never scrolls; the page does, inside the frame. */
+body:has(.html-post-page) .app-shell {
+  height: 100dvh;
+  min-height: 0;
+}
+body:has(.html-post-page) main {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+}
+/* main and the wrapper app/template.tsx puts around the page each hand their
+   height on. */
+body:has(.html-post-page) main,
+body:has(.html-post-page) main > * {
+  display: flex;
+  flex-direction: column;
+}
+/* `duration-200` on the template's wrapper is a transition of every property
+   too: without this the frame grows into place after a click from a list. */
+body:has(.html-post-page) main > * {
+  flex: 1;
+  min-height: 0;
+  transition: none;
+}
+body:has(.html-post-page) .site-footer {
+  display: none;
+}

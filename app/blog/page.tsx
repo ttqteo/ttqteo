@@ -19,14 +19,15 @@ export const revalidate = 300;
 /**
  * Minutes to read one post: the MDX file when the post comes from one, else
  * the HTML in the database. Only the featured post needs it, so the list does
- * not read a body per row.
+ * not read a body per row. An HTML post has none: its page often writes its
+ * text by script, so a count would be wrong.
  */
 async function minutesToRead(post: UnifiedPost): Promise<number | undefined> {
   if (post.source === "mdx") {
     return (await getBlogReadMinutes(post.slug)) ?? undefined;
   }
   const full = await getPublishedSupabasePostBySlug(post.slug);
-  return full ? readMinutes(full.content) : undefined;
+  return full && full.format !== "html" ? readMinutes(full.content) : undefined;
 }
 
 export default async function BlogIndexPage() {
