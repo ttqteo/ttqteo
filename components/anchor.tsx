@@ -9,6 +9,8 @@ type AnchorProps = ComponentProps<typeof Link> & {
   absolute?: boolean;
   activeClassName?: string;
   disabled?: boolean;
+  /** The page to match `href` against, in place of the address in the browser. */
+  currentPath?: string;
 };
 
 export default function Anchor({
@@ -16,10 +18,12 @@ export default function Anchor({
   className = "",
   activeClassName = "",
   disabled,
+  currentPath,
   children,
   ...props
 }: AnchorProps) {
-  const path = usePathname();
+  const pathname = usePathname();
+  const path = currentPath ?? pathname;
   let isMatch = absolute
     ? props.href.toString().split("/")[1] == path.split("/")[1]
     : path === props.href;
