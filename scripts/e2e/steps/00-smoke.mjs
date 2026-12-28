@@ -49,6 +49,51 @@ export const steps = [
   },
 
   {
+    name: "smoke-load-settles",
+    async run(ctx) {
+      const { page, context, baseUrl, fake } = ctx;
+      const [baseline] = fake.baseline.blogs;
+      const url = `${baseUrl}/blog/${baseline.slug}`;
+
+      // React's hidden copy of streamed content is gone in a moment on most
+      // loads. This one stays for a second on every load, so a `goto` or
+      // `reload` of the runner that returns early is caught each time.
+      await context.addInitScript((title) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          const copy = document.createElement("div");
+          copy.hidden = true;
+          copy.id = "S:held";
+          copy.textContent = title;
+          document.body.append(copy);
+          window.heldCopyAdded = true;
+          setTimeout(() => copy.remove(), 1000);
+        });
+      }, baseline.title);
+
+      const assertSettled = async (target, call) => {
+        const state = await target.evaluate(() => ({
+          added: window.heldCopyAdded === true,
+          copies: document.querySelectorAll('[hidden][id^="S:"]').length,
+        }));
+        assert.ok(state.added, `${call}: the held copy was never added`);
+        assert.equal(state.copies, 0, `${call}: returned while a hidden copy was still in the document`);
+      };
+
+      await page.goto(url);
+      await assertSettled(page, "goto");
+      await page.reload();
+      await assertSettled(page, "reload");
+      // A tab the step opens itself.
+      const tab = await context.newPage();
+      await tab.goto(url);
+      await assertSettled(tab, "goto in a new page");
+
+      await page.getByRole("heading", { level: 1, name: baseline.title }).waitFor();
+      await ctx.shot("settled-post-page");
+    },
+  },
+
+  {
     name: "smoke-admin",
     async run(ctx) {
       const { page, baseUrl, fake, users } = ctx;

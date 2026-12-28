@@ -1,5 +1,23 @@
 import { NextResponse } from "next/server";
+import { HTML_POST_MAX_BYTES, htmlPostBytes, tooLargeMessage } from "@/lib/html-post";
 import type { PostWrite } from "@/lib/post-store";
+
+/**
+ * The rules of an HTML post that `POST` and `PUT` of `/api/posts` share: the
+ * answer for a body that breaks one, or `null`. A value that was not sent
+ * breaks none. The caller knows whether the post is an HTML one.
+ */
+export function refusedHtmlPost(type: unknown, content: unknown): NextResponse | null {
+  if (type === "guide") {
+    return NextResponse.json(
+      { error: "Bài HTML không làm chương của series được.", code: "html_guide" },
+      { status: 400 },
+    );
+  }
+  const bytes = typeof content === "string" ? htmlPostBytes(content) : 0;
+  if (bytes <= HTML_POST_MAX_BYTES) return null;
+  return NextResponse.json({ error: tooLargeMessage(bytes), code: "too_large" }, { status: 413 });
+}
 
 /**
  * The answer of the post routes for a write that did not happen. `PUT`, `POST`

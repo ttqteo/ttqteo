@@ -9,6 +9,7 @@ import {
   findUnsafe,
   isAllowedImageUrl,
   isAllowedLinkUrl,
+  replaceExactly,
   urlScheme,
 } from "./stored-html";
 
@@ -138,6 +139,17 @@ describe("applyReplacements", () => {
     ]);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/Replacement 2.*2 times/);
+  });
+
+  it("replaceExactly counts the same way, and neither checks nor rewrites the HTML", () => {
+    const page = "<!doctype html>\r\n<p>open<script>x</script>";
+    expect(replaceExactly(page, [{ old_text: "x", new_text: "$&<iframe src=y></iframe>" }])).toEqual({
+      ok: true,
+      html: "<!doctype html>\r\n<p>open<script>$&<iframe src=y></iframe></script>",
+    });
+    const twice = replaceExactly(page, [{ old_text: "script", new_text: "b" }]);
+    expect(twice.ok).toBe(false);
+    if (!twice.ok) expect(twice.error).toMatch(/Replacement 1.*2 times/);
   });
 
   it("returns no HTML when one replacement fails, even after others worked", () => {

@@ -91,3 +91,47 @@ describe("a PATCH of a post", () => {
     expect(rowOf(first.id)?.slug).toBe("tests/slug-one");
   });
 });
+
+describe("an upload to blog-images", () => {
+  const BYTES = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x00, 0xff]);
+  const upload = (name: string, token = fake.issueSession(fake.users.admin).access_token) => {
+    const form = new FormData();
+    form.append("cacheControl", "3600");
+    form.append("", new Blob([BYTES], { type: "image/gif" }), "a.gif");
+    return fetch(`${fake.url}/storage/v1/object/blog-images/${name}`, {
+      method: "POST",
+      headers: { apikey: fake.anonKey, authorization: `Bearer ${token}` },
+      body: form,
+    });
+  };
+  const publicAddress = (name: string) => `${fake.url}/storage/v1/object/public/blog-images/${name}`;
+
+  it("is then served byte for byte at its public address", async () => {
+    expect((await upload("one.gif")).status).toBe(200);
+    const served = await fetch(publicAddress("one.gif"));
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/gif");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(BYTES);
+  });
+
+  it("is refused without a signed-in user", async () => {
+    expect((await upload("anon.gif", fake.anonKey)).status).toBe(403);
+    expect((await fetch(publicAddress("anon.gif"))).status).toBe(404);
+  });
+
+  it("fails once when a step asks for it, and stores nothing", async () => {
+    fake.failNextUpload();
+    expect((await upload("two.gif")).status).toBe(500);
+    expect((await fetch(publicAddress("two.gif"))).status).toBe(404);
+    expect((await upload("two.gif")).status).toBe(200);
+  });
+});
+
+describe("the format column", () => {
+  it("is normal for a seeded post, and keeps html when given", () => {
+    const plain = seed("tests/format-plain", "Plain");
+    const html = fake.seedBlog({ slug: "tests/format-html", title: "Html", format: "html" }) as Row;
+    expect(fake.blog(plain.id)).toMatchObject({ format: "normal" });
+    expect(fake.blog(html.id)).toMatchObject({ format: "html" });
+  });
+});

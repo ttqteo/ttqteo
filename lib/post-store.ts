@@ -20,6 +20,8 @@ export type PostRow = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  /** Not there in a database that has not got the column yet. */
+  format?: string;
 };
 
 export type PostPatch = Partial<Omit<PostRow, "id" | "created_at" | "updated_at">>;
@@ -108,6 +110,7 @@ async function whyNothingChanged(
 
 /**
  * Writes the keys in `patch` to the post, and sets `updated_at` itself.
+ * `format` is dropped: a post's kind is set when it is created and never changes.
  *
  * With `expectedUpdatedAt` the version check is a filter on the same update
  * statement, so a write that lands between a read and this write is not
@@ -125,7 +128,10 @@ export async function updatePost(
   expectedUpdatedAt?: string,
 ): Promise<PostWrite> {
   try {
-    const payload = { ...changes(patch), updated_at: new Date().toISOString() };
+    const payload = {
+      ...changes({ ...patch, format: undefined }),
+      updated_at: new Date().toISOString(),
+    };
 
     let update = supabase.from("blogs").update(payload).eq("id", id);
     if (expectedUpdatedAt !== undefined) {
@@ -170,6 +176,8 @@ export type NewPost = {
   tags?: string | null;
   guide_section?: string | null;
   guide_order?: number | null;
+  /** Only for an HTML post. A normal insert does not name the column. */
+  format?: "html";
 };
 
 /**

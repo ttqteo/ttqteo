@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { GUIDE_SERIES } from "@/lib/guides";
+import { HTML_POST_MAX_BYTES, htmlPostBytes, toPostFormat } from "@/lib/html-post";
 import { markdownToPostHtml } from "@/lib/markdown-to-post-html";
 import type { PostToolContext } from "@/lib/mcp/server";
 import type { UnifiedPost } from "@/lib/posts";
@@ -13,7 +14,7 @@ import {
   type PostWrite,
 } from "@/lib/post-store";
 import { refreshPublicPages } from "@/lib/public-cache";
-import { applyReplacements, blocksWithoutMarkdown } from "@/lib/stored-html";
+import { applyReplacements, blocksWithoutMarkdown, replaceExactly } from "@/lib/stored-html";
 import { safeFetch } from "@/lib/supabase-safe-fetch";
 import { listMdxSlugs } from "@/lib/sync-mdx-supabase";
 import { hrefForPost, parseTags } from "@/lib/tags";
@@ -67,23 +68,37 @@ const BODY_RULES =
 
 const GUIDE_RULES = `A guide needs a series tag in \`tags\` to have a public page, and a guide_section from that series: a guide without a series tag has no public page. The series tags and their section keys:\n${SERIES_LINES}`;
 
+/** What a page needs to know about where it runs. */
+const HTML_RULES = [
+  "An HTML post is a whole page with its own CSS and JavaScript, stored and served exactly as sent. It is always an article, and its format is set when it is created and never changes.",
+  "The page runs sandboxed in a frame under the site's 56px bar, so:",
+  "- it needs its own viewport meta tag and its own heading: the site shows no title, date or tags around it;",
+  "- localStorage and IndexedDB throw, so catch the error;",
+  "- an embedded YouTube player stays black, so show a picture that links to the video in a new tab;",
+  '- a link to another page needs target="_top" or target="_blank", or it opens inside the frame. In-page links work;',
+  "- the first script may see a width of 0, so a page that measures itself does it on resize or with a ResizeObserver.",
+  `The limit is ${HTML_POST_MAX_BYTES / 1024 / 1024} MB. Link to images by their address instead of embedding them.`,
+].join("\n");
+
 const CREATE_DESCRIPTION = [
-  "Creates a new post from Markdown. The post is always a draft: this tool cannot publish, call publish_post for that.",
+  "Creates a new post. Send `markdown` for a normal post or `html` for an HTML post, exactly one of the two. The post is always a draft: this tool cannot publish, call publish_post for that.",
   SLUG_RULES,
   "The slug must be new: a post in the trash and an MDX post of the site keep their slugs.",
   BODY_RULES,
-  "Returns edit_url, url, is_published and updated_at, and a warning for each thing in the Markdown that the editor has no place for.",
+  "Returns edit_url, url, format, is_published and updated_at, and a warning for each thing in the Markdown that the editor has no place for.",
+  HTML_RULES,
   GUIDE_RULES,
 ].join("\n\n");
 
 const UPDATE_DESCRIPTION = [
   "Changes a post, a draft or a live one. Only the fields that are sent change; the others keep their value. Returns the old values of the fields that were sent, under `previous`.",
-  "To change the text, send either `markdown` (the whole post is rewritten) or `replacements` (exact edits of the stored HTML, in order; each old_text must occur exactly once at its turn, or nothing is written). Not both. Read the post with get_post first to see its HTML.",
+  "To change the text, send only one of `markdown` (a normal post: the whole post is rewritten), `html` (an HTML post: the whole page is replaced) or `replacements` (either kind: exact edits of the stored HTML, in order; each old_text must occur exactly once at its turn, or nothing is written). Read the post with get_post first to see its format and its HTML.",
   "`markdown` is refused when the post holds a link card or a private note, which Markdown cannot carry, unless accept_loss is true.",
   "Send expected_updated_at, the updated_at of your last read or write, to refuse the edit when the post changed since. Without it the tool still never overwrites a save that lands between its own read and write.",
   SLUG_RULES,
   BODY_RULES,
   "This tool cannot publish: use publish_post and unpublish_post.",
+  HTML_RULES,
   GUIDE_RULES,
 ].join("\n\n");
 
@@ -107,7 +122,8 @@ const fields = {
     .string()
     .nullable()
     .describe("A short summary for the post list and search results. An empty text or null clears it."),
-  markdown: z.string().min(1).describe("The text of the post, as Markdown."),
+  markdown: z.string().min(1).describe("Normal posts only: the text of the post, as Markdown."),
+  html: z.string().min(1).describe("HTML posts only: the whole page, stored exactly as sent."),
   tags: z
     .array(z.string())
     .max(30)
@@ -127,7 +143,8 @@ const fields = {
 const createInput = z.strictObject({
   title: fields.title,
   slug: fields.slug,
-  markdown: fields.markdown,
+  markdown: fields.markdown.optional(),
+  html: fields.html.optional(),
   description: fields.description.optional(),
   tags: fields.tags.optional(),
   type: fields.type.optional(),
@@ -141,6 +158,7 @@ const updateInput = z.strictObject({
   slug: fields.slug.optional(),
   description: fields.description.optional(),
   markdown: fields.markdown.optional(),
+  html: fields.html.optional(),
   tags: fields.tags.optional(),
   type: fields.type.optional(),
   guide_section: fields.guide_section.optional(),
@@ -292,10 +310,39 @@ function summary(origin: string, post: PostRow) {
     slug: post.slug,
     title: post.title,
     type: post.type,
+    format: toPostFormat(post.format),
     is_published: post.is_published,
     updated_at: post.updated_at,
     ...links(origin, post),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Rules of the two kinds of post
+// ---------------------------------------------------------------------------
+
+/** A text that starts with a doctype or an `<html>` tag, after spaces and comments. */
+const WHOLE_PAGE = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<(?:!doctype\b|html[\s/>])/i;
+
+const PAGE_AS_MARKDOWN =
+  "The markdown is a whole HTML page. For a page with its own CSS and JavaScript, create an HTML post: call create_draft with `html`. A normal post takes Markdown or `replacements`, and cannot be turned into an HTML post.";
+
+const MARKDOWN_FOR_HTML_POST =
+  "This is an HTML post, which Markdown cannot write. Send the whole page in `html`, or change parts of it with `replacements`.";
+
+const HTML_FOR_NORMAL_POST =
+  "This is a normal post, which does not take `html`. Send `markdown` to rewrite it, or `replacements` to change parts of it. For a whole HTML page, create a new post with create_draft and `html`.";
+
+const HTML_POST_AS_GUIDE = 'An HTML post is always an article. Send type "article", or leave type out.';
+
+const NO_FORMAT_COLUMN =
+  "The database has no format column yet, so it cannot hold an HTML post. The owner has to run supabase/add_blogs_format_column.sql in Supabase first.";
+
+/** Why the content of an HTML post cannot be stored, or null when it can. */
+function sizeProblem(html: string): string | null {
+  const bytes = htmlPostBytes(html);
+  if (bytes <= HTML_POST_MAX_BYTES) return null;
+  return `The HTML is ${bytes} bytes, and the limit is ${HTML_POST_MAX_BYTES / 1024 / 1024} MB (${HTML_POST_MAX_BYTES} bytes). Upload the images with the image button of the writing page in /admin and link to them, instead of embedding them in the page.`;
 }
 
 /** Things worth saying about a guide that the editor accepts but the site cannot show well. */
@@ -348,6 +395,8 @@ function writeFailure(write: Exclude<PostWrite, { status: "ok" }>, how: "create"
         "The database refused the write, because this login does not carry the admin claim that the posts table needs. Log in again as the admin (see docs/claude-post-mcp.md).",
       );
     case "error":
+      // What PostgREST says to a write that names a column it does not have.
+      if (write.message.includes("'format' column")) return fail(NO_FORMAT_COLUMN);
       if (write.connection) {
         // The request may have reached the database before the connection broke.
         return fail(
@@ -389,6 +438,9 @@ function convert(markdown: string): { html: string; warnings: string[] } | { err
 const LIST_COLUMNS =
   "id, slug, title, description, type, tags, is_published, guide_section, guide_order, created_at, updated_at";
 
+/** Postgres: undefined_column. */
+const UNDEFINED_COLUMN = "42703";
+
 export function registerPostTools(server: McpServer, context: PostToolContext): void {
   const { supabase, userId, origin } = context;
 
@@ -396,17 +448,27 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
     "list_posts",
     {
       description:
-        "Lists the posts of the site, the most recently changed first, with id, slug, title, type, tags, published state and dates. It has no content: use get_post for that. Posts in the trash are left out.",
+        "Lists the posts of the site, the most recently changed first, with id, slug, title, type, format (normal or html), tags, published state and dates. It has no content: use get_post for that. Posts in the trash are left out.",
       inputSchema: noInput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
-      const found = await read<Omit<PostRow, "content" | "deleted_at">[]>(() =>
-        supabase.from("blogs").select(LIST_COLUMNS).is("deleted_at", null).order("updated_at", { ascending: false }),
-      );
+      const list = (columns: string) =>
+        read<Omit<PostRow, "content" | "deleted_at">[]>(() =>
+          supabase.from("blogs").select(columns).is("deleted_at", null).order("updated_at", { ascending: false }),
+        );
+      let found = await list(`${LIST_COLUMNS}, format`);
+      // Until the SQL file is run there is no column, and every post is normal.
+      if (!found.ok && found.code === UNDEFINED_COLUMN && found.message.includes("format")) {
+        found = await list(LIST_COLUMNS);
+      }
       if (!found.ok) return fail(found.message);
       return ok({
-        posts: found.data.map((post) => ({ ...post, tags: splitTags(post.tags) })),
+        posts: found.data.map((post) => ({
+          ...post,
+          format: toPostFormat(post.format),
+          tags: splitTags(post.tags),
+        })),
       });
     },
   );
@@ -415,7 +477,7 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
     "get_post",
     {
       description:
-        "Returns one post by its id or slug, with its stored HTML in `html` (the form `replacements` in update_post work on), its links and its updated_at.",
+        "Returns one post by its id or slug, with its format (normal or html), its stored HTML in `html` (the form `replacements` in update_post work on), its links and its updated_at.",
       inputSchema: refInput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -446,8 +508,21 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
       const title = args.title.trim();
       if (title === "") return fail("The title is empty. Send a title.");
 
-      const converted = convert(args.markdown);
-      if ("error" in converted) return fail(converted.error);
+      if ((args.markdown === undefined) === (args.html === undefined)) {
+        return fail("Send either markdown, for a normal post, or html, for an HTML post: exactly one of the two.");
+      }
+      let content: { html: string; warnings: string[] };
+      if (args.markdown !== undefined) {
+        if (WHOLE_PAGE.test(args.markdown)) return fail(PAGE_AS_MARKDOWN);
+        const converted = convert(args.markdown);
+        if ("error" in converted) return fail(converted.error);
+        content = converted;
+      } else {
+        if (args.type === "guide") return fail(HTML_POST_AS_GUIDE);
+        const tooBig = sizeProblem(args.html!);
+        if (tooBig) return fail(tooBig);
+        content = { html: args.html!, warnings: [] };
+      }
 
       const problem = await slugProblem(context, args.slug);
       if (problem) return fail(problem);
@@ -455,7 +530,8 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
       const write = await insertPost(supabase, userId, {
         slug: args.slug,
         title,
-        content: converted.html,
+        content: content.html,
+        ...(args.html !== undefined ? { format: "html" as const } : {}),
         type: args.type ?? "article",
         ...(args.description !== undefined ? { description: textOrNull(args.description) } : {}),
         ...(args.tags !== undefined ? { tags: joinTags(args.tags) } : {}),
@@ -467,7 +543,7 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
       // A draft is not seen by readers, so no page is refreshed.
       return ok({
         ...summary(origin, write.post),
-        warnings: [...converted.warnings, ...guideWarnings(write.post)],
+        warnings: [...content.warnings, ...guideWarnings(write.post)],
       });
     },
   );
@@ -480,31 +556,37 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     async (args) => {
-      const { post: ref, markdown, replacements, accept_loss: acceptLoss, expected_updated_at: expected } = args;
+      const { post: ref, markdown, html, replacements, accept_loss: acceptLoss, expected_updated_at: expected } = args;
 
-      if (markdown !== undefined && replacements !== undefined) {
+      const texts = [markdown, html, replacements].filter((text) => text !== undefined).length;
+      if (texts > 1) {
         return fail(
-          "Send either markdown, to rewrite the whole post, or replacements, to change parts of it, not both.",
+          "Send only one of markdown, html or replacements: either markdown or html rewrites the whole post, or replacements change parts of it.",
         );
       }
       const sent = (["title", "slug", "description", "tags", "type", "guide_section", "guide_order"] as const).filter(
         (key) => args[key] !== undefined,
       );
-      if (sent.length === 0 && markdown === undefined && replacements === undefined) {
+      if (sent.length === 0 && texts === 0) {
         return fail(
-          "Nothing to change. Send at least one of title, slug, description, tags, type, guide_section, guide_order, markdown or replacements.",
+          "Nothing to change. Send at least one of title, slug, description, tags, type, guide_section, guide_order, markdown, html or replacements.",
         );
       }
       if (args.title !== undefined && args.title.trim() === "") return fail("The title is empty. Send a title.");
-
-      const converted = markdown !== undefined ? convert(markdown) : undefined;
-      if (converted && "error" in converted) return fail(converted.error);
 
       const found = await findPost(context, ref);
       if ("error" in found) return found.error;
       const { post: row } = found;
 
       if (expected !== undefined && expected !== row.updated_at) return changedSince(row.updated_at);
+
+      const isHtmlPost = toPostFormat(row.format) === "html";
+      if (isHtmlPost && markdown !== undefined) return fail(MARKDOWN_FOR_HTML_POST);
+      if (markdown !== undefined && WHOLE_PAGE.test(markdown)) return fail(PAGE_AS_MARKDOWN);
+      if (!isHtmlPost && html !== undefined) return fail(HTML_FOR_NORMAL_POST);
+      if (isHtmlPost && args.type === "guide") return fail(HTML_POST_AS_GUIDE);
+      const converted = markdown !== undefined ? convert(markdown) : undefined;
+      if (converted && "error" in converted) return fail(converted.error);
 
       const warnings: string[] = converted ? [...converted.warnings] : [];
       const patch: PostPatch = {};
@@ -536,10 +618,16 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
         }
         patch.content = converted.html;
       }
+      if (html !== undefined) patch.content = html;
       if (replacements !== undefined) {
-        const applied = applyReplacements(row.content ?? "", replacements);
+        const apply = isHtmlPost ? replaceExactly : applyReplacements;
+        const applied = apply(row.content ?? "", replacements);
         if (!applied.ok) return fail(applied.error);
         patch.content = applied.html;
+      }
+      if (isHtmlPost && typeof patch.content === "string") {
+        const tooBig = sizeProblem(patch.content);
+        if (tooBig) return fail(tooBig);
       }
 
       const write = await updatePost(supabase, row.id, patch, row.updated_at);
@@ -550,7 +638,7 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
       if (post.is_published && !post.deleted_at) refresh(warnings);
 
       // The old values of the fields that were sent, under the names of this tool.
-      // For markdown and replacements that is the old stored HTML.
+      // For markdown, html and replacements that is the old stored HTML.
       const previous: Record<string, unknown> = {};
       if (args.title !== undefined) previous.title = row.title;
       if (args.slug !== undefined) previous.slug = row.slug;
@@ -560,6 +648,7 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
       if (args.guide_section !== undefined) previous.guide_section = row.guide_section;
       if (args.guide_order !== undefined) previous.guide_order = row.guide_order;
       if (markdown !== undefined) previous.markdown = row.content ?? "";
+      if (html !== undefined) previous.html = row.content ?? "";
       if (replacements !== undefined) previous.replacements = row.content ?? "";
 
       return ok({ ...summary(origin, post), previous, warnings });
@@ -570,6 +659,10 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
     const found = await findPost(context, ref);
     if ("error" in found) return found.error;
     const { post: row } = found;
+
+    if (published && toPostFormat(row.format) === "html" && !row.content?.trim()) {
+      return fail("This HTML post is empty, so it is not published. Send its page in `html` with update_post first.");
+    }
 
     const write = await updatePost(supabase, row.id, { is_published: published }, row.updated_at);
     if (write.status !== "ok") return writeFailure(write, "update");

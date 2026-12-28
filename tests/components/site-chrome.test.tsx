@@ -75,6 +75,15 @@ describe("the site bar", () => {
     expect(screen.getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
   });
 
+  it("takes its own classes and current page for a preview", () => {
+    const { container } = render(<Navbar className="relative" current="/about" />);
+    const bar = container.querySelector("header");
+    expect(bar).toHaveClass("h-14", "border-b", "relative");
+    expect(bar).not.toHaveClass("site-navbar", "sticky");
+    expect(screen.getByRole("link", { name: "about" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "blog" })).not.toHaveAttribute("aria-current");
+  });
+
   it("puts the round logo on the left, linking home", () => {
     render(<Navbar />);
     const logo = screen.getByRole("link", { name: "ttqteo, home" });

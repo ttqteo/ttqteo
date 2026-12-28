@@ -9,17 +9,14 @@ import { CodeIndent } from "./extensions/code-indent";
 import { CodeHighlighting } from "./extensions/code-highlighting";
 import { ListNesting, indentList } from "./extensions/list-nesting";
 import { SmartArrows } from "./extensions/smart-arrows";
-import {
-  ImageUpload,
-  imageFilesFrom,
-  startImageUpload,
-} from "./extensions/image-upload";
+import { ImageUpload, startImageUpload } from "./extensions/image-upload";
 import { TableBubble } from "./table-bubble";
 import { FormatBubble } from "./format-bubble";
 import { linkBubbleShouldShow } from "./editor-bubbles";
 import { focusContentStart, resumeWriting } from "./editor-focus";
 import { bareUrl, type UnfurlResult } from "@/lib/unfurl";
 import { parseYoutubeUrl, youtubeEmbedSrc } from "@/lib/youtube";
+import { imageFilesFrom } from "@/lib/image-files";
 import {
   List,
   ListOrdered,
@@ -77,6 +74,8 @@ interface SimpleEditorProps {
    * editor nằm sau `next/dynamic` và prop thường thì chắc chắn đi qua được.
    */
   handleRef?: React.MutableRefObject<SimpleEditorHandle | null>;
+  /** Told when the first upload starts and when the last one ends. */
+  onUploadingChange?: (uploading: boolean) => void;
 }
 
 /**
@@ -191,8 +190,12 @@ export function SimpleEditor({
   onChange,
   stickyTop = null,
   handleRef,
+  onUploadingChange,
 }: SimpleEditorProps) {
   const { uploadImage, isUploading } = useImageUpload();
+  useEffect(() => {
+    onUploadingChange?.(isUploading);
+  }, [isUploading, onUploadingChange]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pastePrompt, setPastePrompt] = useState<PastePrompt | null>(null);
   const [promptCoords, setPromptCoords] = useState<{ top: number; left: number } | null>(

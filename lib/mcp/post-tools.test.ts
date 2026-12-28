@@ -3,6 +3,7 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GUIDE_SERIES } from "@/lib/guides";
+import { HTML_POST_MAX_BYTES } from "@/lib/html-post";
 import { createPostServer } from "@/lib/mcp/server";
 import { listMdxSlugs } from "@/lib/sync-mdx-supabase";
 import { createFakeBlogs, type FakeBlogs, type FakeRow } from "@/tests/helpers/fake-blogs";
@@ -978,5 +979,223 @@ describe("a read that cannot be answered", () => {
     expect(reply.isError).toBe(true);
     expect(reply.text).toMatch(/could not read the posts: permission denied/);
     expect(reply.text).not.toMatch(/waking up/);
+  });
+});
+
+describe("HTML posts", () => {
+  const HTML_ID = uuid(5);
+  // Text that the pipeline of normal posts would change: a doctype, a script, a
+  // style, an unclosed tag, a private note and CRLF line breaks.
+  const PAGE =
+    "<!doctype html>\r\n<html><head><style>b{color:red}</style></head>\n" +
+    `<body><h1>Alpha</h1><p>open<script>const a = "<aside>";</script>${NOTE}</body></html>`;
+
+  const seedPage = (row: FakeRow = {}) =>
+    seed({ id: HTML_ID, slug: "a-page", title: "A page", format: "html", content: PAGE, updated_at: V1, ...row });
+  const tooBig = "a".repeat(HTML_POST_MAX_BYTES + 1);
+  const input = { title: "A page", slug: "a-page", html: PAGE };
+
+  it("create_draft stores html exactly as sent, as a draft of an article", async () => {
+    const reply = await call("create_draft", input);
+    expect(reply.isError).toBe(false);
+    expect(reply.json).toMatchObject({ format: "html", type: "article", is_published: false, warnings: [] });
+    expect(db.get(reply.json.id)).toMatchObject({ format: "html", content: PAGE, is_published: false });
+  });
+
+  it("create_draft for a normal post says so and does not name the column", async () => {
+    const reply = await call("create_draft", { title: "N", slug: "n", markdown: "Text about <html> tags" });
+    expect(reply.isError).toBe(false);
+    expect(reply.json.format).toBe("normal");
+    expect(Object.keys(writes()[0].payload!)).not.toContain("format");
+  });
+
+  it("create_draft takes exactly one of markdown and html", async () => {
+    for (const args of [
+      { ...input, markdown: "x" },
+      { title: "A page", slug: "a-page" },
+    ]) {
+      const reply = await call("create_draft", args);
+      expect(reply.isError).toBe(true);
+      expect(reply.text).toMatch(/either markdown.*or html/);
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each(["<!DOCTYPE html><p>x</p>", "\n  <html lang=\"en\"><body>x</body></html>", "\uFEFF<!-- c -->\n<!doctype html>"])(
+    "refuses Markdown that is a whole page (%j), and points to html",
+    async (markdown) => {
+      for (const [tool, args] of [
+        ["create_draft", { title: "N", slug: "n", markdown }],
+        ["update_post", { post: DRAFT, markdown }],
+      ] as const) {
+        const reply = await call(tool, args);
+        expect(reply.isError, tool).toBe(true);
+        expect(reply.text, tool).toMatch(/whole HTML page.*`html`/);
+      }
+      expect(writes()).toHaveLength(0);
+    },
+  );
+
+  it("refuses type guide, on create and on update", async () => {
+    seedPage();
+    for (const [tool, args] of [
+      ["create_draft", { ...input, slug: "new-page", type: "guide" }],
+      ["update_post", { post: HTML_ID, type: "guide" }],
+    ] as const) {
+      const reply = await call(tool, args);
+      expect(reply.isError, tool).toBe(true);
+      expect(reply.text, tool).toMatch(/always an article.*"article"/);
+    }
+    expect(writes()).toHaveLength(0);
+
+    expect((await call("update_post", { post: HTML_ID, type: "article" })).isError).toBe(false);
+  });
+
+  it("refuses content over the limit: created, replaced, or grown by replacements", async () => {
+    seedPage();
+    const half = "é".repeat(HTML_POST_MAX_BYTES / 2);
+    for (const [tool, args] of [
+      ["create_draft", { ...input, slug: "new-page", html: tooBig }],
+      ["update_post", { post: HTML_ID, html: tooBig }],
+      ["update_post", { post: HTML_ID, replacements: [{ old_text: "Alpha", new_text: half }] }],
+    ] as const) {
+      const reply = await call(tool, args);
+      expect(reply.isError, tool).toBe(true);
+      expect(reply.text, tool).toMatch(/limit is 2 MB.*Upload the images/);
+    }
+    expect(writes()).toHaveLength(0);
+    expect(db.get(HTML_ID)!.content).toBe(PAGE);
+  });
+
+  it("takes content of exactly the limit", async () => {
+    const reply = await call("create_draft", { ...input, html: "a".repeat(HTML_POST_MAX_BYTES) });
+    expect(reply.isError).toBe(false);
+  });
+
+  it("update_post replaces the whole text with html, exactly, and previous holds the old text", async () => {
+    seedPage({ is_published: true });
+    const next = "<p>new\r\n<script>go()</script>";
+    const reply = await call("update_post", { post: HTML_ID, html: next });
+    expect(reply.isError).toBe(false);
+    expect(reply.json).toMatchObject({ format: "html", previous: { html: PAGE }, warnings: [] });
+    expect(db.get(HTML_ID)!.content).toBe(next);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("replacements edit the exact text, with no safety list and no normalizing", async () => {
+    seedPage();
+    const reply = await call("update_post", {
+      post: HTML_ID,
+      replacements: [{ old_text: "Alpha", new_text: "Beta$&<script src=x></script>" }],
+    });
+    expect(reply.isError).toBe(false);
+    expect(reply.json.previous).toEqual({ replacements: PAGE });
+    expect(db.get(HTML_ID)!.content).toBe(PAGE.replace("Alpha", () => "Beta$&<script src=x></script>"));
+  });
+
+  it("replacements write nothing unless each old text occurs exactly once", async () => {
+    seedPage();
+    for (const [old_text, message] of [
+      ["absent", /Replacement 2.*not found/],
+      ["html", /Replacement 2.*occurs 3 times/],
+    ] as const) {
+      const reply = await call("update_post", {
+        post: HTML_ID,
+        replacements: [
+          { old_text: "Alpha", new_text: "Beta" },
+          { old_text, new_text: "x" },
+        ],
+      });
+      expect(reply.isError).toBe(true);
+      expect(reply.text).toMatch(message);
+    }
+    expect(writes()).toHaveLength(0);
+    expect(db.get(HTML_ID)!.content).toBe(PAGE);
+  });
+
+  it("refuses markdown for an HTML post and html for a normal post, and says what to send", async () => {
+    seedPage();
+    const markdown = await call("update_post", { post: HTML_ID, markdown: "x", accept_loss: true });
+    expect(markdown.isError).toBe(true);
+    expect(markdown.text).toMatch(/HTML post.*`html`.*`replacements`/);
+
+    const html = await call("update_post", { post: DRAFT, html: "<p>x</p>" });
+    expect(html.isError).toBe(true);
+    expect(html.text).toMatch(/normal post.*`markdown`.*`replacements`/);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("update_post takes at most one of markdown, html and replacements", async () => {
+    seedPage();
+    const replacements = [{ old_text: "Alpha", new_text: "Beta" }];
+    for (const text of [{ markdown: "x", html: "y" }, { html: "y", replacements }]) {
+      const reply = await call("update_post", { post: HTML_ID, ...text });
+      expect(reply.isError).toBe(true);
+      expect(reply.text).toMatch(/only one of markdown, html/);
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("publish_post refuses an empty HTML post, and publishes one with text", async () => {
+    seedPage({ content: "  \n " });
+    const refused = await call("publish_post", { post: HTML_ID });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/empty.*`html`/);
+    expect(writes()).toHaveLength(0);
+
+    db.get(HTML_ID)!.content = PAGE;
+    const published = await call("publish_post", { post: HTML_ID });
+    expect(published.json).toMatchObject({ format: "html", is_published: true });
+    expect(db.get(HTML_ID)!.content).toBe(PAGE);
+  });
+
+  it("list_posts, get_post and every write say the format", async () => {
+    seedPage();
+    const listed = await call("list_posts");
+    const formats = Object.fromEntries(
+      listed.json.posts.map((post: { id: string; format: string }) => [post.id, post.format]),
+    );
+    expect(formats).toEqual({ [HTML_ID]: "html", [LIVE]: "normal", [DRAFT]: "normal" });
+    expect((await call("get_post", { post: HTML_ID })).json).toMatchObject({ format: "html", html: PAGE });
+    for (const tool of ["publish_post", "unpublish_post"]) {
+      expect((await call(tool, { post: HTML_ID })).json.format, tool).toBe("html");
+    }
+    expect((await call("update_post", { post: DRAFT, title: "T" })).json.format).toBe("normal");
+  });
+
+  it("list_posts and normal writes work while the column is missing, and html says what to run", async () => {
+    db = createFakeBlogs({ missing: ["format"] });
+    seed({ id: DRAFT, slug: "d", title: "D", content: "<p>x</p>" });
+
+    const listed = await call("list_posts");
+    expect(listed.isError).toBe(false);
+    expect(listed.json.posts).toMatchObject([{ id: DRAFT, format: "normal" }]);
+    expect((await call("create_draft", { title: "N", slug: "n", markdown: "x" })).json.format).toBe("normal");
+
+    const html = await call("create_draft", input);
+    expect(html.isError).toBe(true);
+    expect(html.text).toContain("supabase/add_blogs_format_column.sql");
+  });
+
+  it("the descriptions state the limits of an HTML post", async () => {
+    const connected = await connect();
+    const { tools } = await connected.listTools();
+    for (const name of ["create_draft", "update_post"]) {
+      const description = tools.find((tool) => tool.name === name)?.description ?? "";
+      for (const limit of [
+        "localStorage",
+        "YouTube",
+        'target="_top"',
+        'target="_blank"',
+        "viewport",
+        "heading",
+        "56px",
+        "width of 0",
+        "ResizeObserver",
+        "2 MB",
+      ]) {
+        expect(description, `${name}: ${limit}`).toContain(limit);
+      }
+    }
   });
 });

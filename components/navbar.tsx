@@ -2,6 +2,7 @@ import { AvatarDisc } from "@/components/portfolio/AvatarDisc";
 import { GUTTER } from "@/components/portfolio/scenes/Scene";
 import { ModeToggle } from "@/components/theme-toggle";
 import { SheetClose } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import Anchor from "./anchor";
 import { SheetLeftbar } from "./sheet-leftbar";
 
@@ -19,19 +20,29 @@ export const NAVLINKS = [
  *
  * It stays a server component. Only `Anchor`, which reads the pathname to mark
  * the current page, is a client part.
+ *
+ * The preview of the writing page draws it too: `className` replaces the
+ * classes that place it on a public page, and `current` names the page to
+ * mark in place of the pathname.
  */
-export function Navbar() {
+export function Navbar({ className, current }: { className?: string; current?: string }) {
   return (
     // `site-navbar` lets globals.css push it below the admin toolbar; keeping
     // this a static server component is what makes the shell prerenderable.
     // `h-14` is the height the reader's sticky rail (`top-16`) counts on.
-    <header className="site-navbar w-full border-b h-14 sticky top-0 z-50 bg-background">
+    <header
+      className={
+        className === undefined
+          ? "site-navbar w-full border-b h-14 sticky top-0 z-50 bg-background"
+          : cn("w-full border-b h-14 bg-background", className)
+      }
+    >
       <div className={`${GUTTER} flex h-full items-center justify-between gap-4`}>
         <Logo />
 
         <div className="flex items-center gap-5">
           <nav aria-label="Pages" className="hidden items-center gap-5 md:flex">
-            <NavMenu />
+            <NavMenu current={current} />
           </nav>
           <div className="flex items-center gap-1">
             <ModeToggle />
@@ -48,7 +59,7 @@ export function Logo() {
   return <AvatarDisc href="/" label="ttqteo, home" />;
 }
 
-export function NavMenu({ isSheet = false }) {
+export function NavMenu({ isSheet = false, current }: { isSheet?: boolean; current?: string }) {
   return (
     <>
       {NAVLINKS.map((item) => {
@@ -57,6 +68,7 @@ export function NavMenu({ isSheet = false }) {
             key={item.title + item.href}
             activeClassName="text-brand"
             absolute
+            currentPath={current}
             className={
               isSheet
                 ? "font-serif text-3xl font-light text-foreground transition-colors hover:text-brand"

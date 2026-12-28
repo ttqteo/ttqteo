@@ -638,6 +638,64 @@ export const steps = [
   },
 
   {
+    name: "mcp-html-post",
+    async run(ctx) {
+      const { page, fake } = ctx;
+      const { client } = await loginAsClaude(ctx);
+      try {
+        const title = "E2E MCP HTML post";
+        const slug = "2026/12/28/e2e-mcp-html-post";
+        // A doctype, a style, a script and a CRLF: all of it must be stored as sent.
+        const html = [
+          "<!doctype html>\r",
+          '<html lang="en">',
+          '<head><meta name="viewport" content="width=device-width, initial-scale=1">',
+          "<style>h1 { color: rebeccapurple }</style></head>",
+          "<body>",
+          "<h1>E2E HTML heading</h1>",
+          '<p id="out">before the script</p>',
+          '<script>document.getElementById("out").textContent = "written by the first script";</script>',
+          "</body>",
+          "</html>",
+        ].join("\n");
+
+        const created = await mustCall(client, "create_draft", { title, slug, html });
+        assert.equal(created.format, "html");
+        assert.equal(created.is_published, false);
+        assert.equal(fake.blog(created.id).format, "html");
+        assert.equal(fake.blog(created.id).content, html, "the draft must hold the text exactly as sent");
+
+        const updated = await mustCall(client, "update_post", {
+          post: created.id,
+          replacements: [{ old_text: "the first script", new_text: "the changed script" }],
+        });
+        const changed = html.replace("the first script", "the changed script");
+        assert.equal(updated.previous.replacements, html);
+        assert.equal(fake.blog(created.id).content, changed, "a replacement must change nothing else");
+
+        const refused = await callTool(client, "update_post", { post: created.id, markdown: "Plain text." });
+        assert.equal(refused.isError, true);
+        assert.match(refused.text, /HTML post/);
+        assert.equal(fake.blog(created.id).content, changed, "refused Markdown must write nothing");
+
+        const published = await mustCall(client, "publish_post", { post: created.id });
+        assert.equal(published.format, "html");
+        assert.equal(published.is_published, true);
+        assert.equal(fake.blog(created.id).content, changed);
+        const { posts } = await mustCall(client, "list_posts");
+        assert.equal(posts.find((post) => post.id === created.id)?.format, "html");
+
+        await page.goto(published.url);
+        const frame = page.frameLocator(`iframe[title="${title}"]`);
+        await frame.getByText("written by the changed script").waitFor();
+        await ctx.shot("published-html-post-written-by-claude");
+      } finally {
+        await client.close().catch(() => {});
+      }
+    },
+  },
+
+  {
     name: "mcp-old-tab",
     async run(ctx) {
       const { page, fake } = ctx;

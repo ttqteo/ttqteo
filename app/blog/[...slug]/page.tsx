@@ -1,3 +1,4 @@
+import { HtmlPostPage } from "@/components/html-post-page";
 import { ReaderArticle, type ReaderToc } from "@/components/reader-article";
 import { PostBody } from "@/components/post-body";
 import {
@@ -10,6 +11,7 @@ import {
   getPublishedSupabasePosts,
   getPublishedSupabasePostBySlug,
 } from "@/lib/posts";
+import { rawHtmlPath } from "@/lib/html-post";
 import {
   blogMetaItems,
   databasePostUpdatedAt,
@@ -116,6 +118,10 @@ export default async function BlogPage(props: PageProps) {
     }
     if (!dbPost || !dbPost.isPublished) {
       notFound();
+    }
+    // A whole page of its own: only its address goes into this one.
+    if (dbPost.format === "html") {
+      return <HtmlPostPage title={dbPost.title} src={rawHtmlPath(dbPost.slug)} />;
     }
     title = dbPost.title;
     description = dbPost.description || null;

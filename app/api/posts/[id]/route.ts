@@ -1,5 +1,6 @@
+import { toPostFormat } from "@/lib/html-post";
 import { deletePost, updatePost, type PostPatch } from "@/lib/post-store";
-import { failedWrite } from "@/lib/post-write-response";
+import { failedWrite, refusedHtmlPost } from "@/lib/post-write-response";
 import { refreshPublicPages } from "@/lib/public-cache";
 import {
   createSupabaseServerClient,
@@ -137,6 +138,17 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   }
 
   const supabase = await createSupabaseServerClient();
+
+  // The row's kind is read only when the body could break a rule of an HTML
+  // post, so every other save stays one statement. `*`, not `format`: the
+  // column may not be there yet.
+  const refused = refusedHtmlPost(patch.type, patch.content);
+  if (refused) {
+    const { data, error } = await supabase.from("blogs").select("*").eq("id", id);
+    if (error) return failedWrite({ status: "error", message: error.message }, "posts PUT");
+    if (toPostFormat(data?.[0]?.format) === "html") return refused;
+  }
+
   const result = await updatePost(supabase, id, patch, expectedUpdatedAt);
 
   if (result.status !== "ok") return failedWrite(result, "posts PUT");

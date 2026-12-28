@@ -15,6 +15,27 @@ build changed no Supabase setting and deployed nothing.
   to, checks that it is you, and then talks to the `blogs` table with your token. The table policy has the last word.
 - There is no service role key in any of this, and there must not be one.
 
+## HTML posts
+
+A normal post is written in Markdown. An HTML post is a whole page with its own CSS and JavaScript, stored and served
+exactly as sent. Ask Claude to write one as an HTML page.
+
+**Run this first.** In the Supabase SQL editor, run `supabase/add_blogs_format_column.sql`. It is safe to run twice.
+Until then, normal posts work as before and an HTML post cannot be created.
+
+- `create_draft` takes `html` in place of `markdown`. The draft is published with `publish_post`, like any post.
+- `update_post` takes `html` to replace the whole page, or `replacements` to change parts of it. Markdown is refused.
+- The kind is set when the post is created and never changes. An HTML post is always an article, and at most 2 MB.
+
+The page runs sandboxed in a frame under the site's 56px bar:
+
+- It needs its own viewport meta tag and its own heading. The site shows no title, date or tags around it.
+- `localStorage` and `IndexedDB` throw.
+- An embedded YouTube player stays black. Use a picture that links to the video in a new tab.
+- A link to another page needs `target="_top"` or `target="_blank"`. In-page links work.
+- The first script may see a width of 0, so measure on `resize` or with a `ResizeObserver`.
+- Claude cannot upload images. Link to images that are already online.
+
 ## 1. Supabase settings, in order
 
 Do these in the Supabase dashboard of the project. The labels may read a little differently from what is written here.

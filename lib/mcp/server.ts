@@ -25,7 +25,8 @@ export function createPostServer(context: PostToolContext): McpServer {
   const server = new McpServer(
     { name: "ttqteo-posts", version: "1.0.0" },
     {
-      instructions: "Write, edit and publish the posts of ttqteo.dev. A new post is always a draft.",
+      instructions:
+        "Write, edit and publish the posts of ttqteo.dev. A new post is always a draft. A post is either a normal post, written from Markdown, or an HTML post, a whole page with its own CSS and JavaScript.",
     },
   );
   registerPostTools(server, context);

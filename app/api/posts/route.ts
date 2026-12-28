@@ -4,7 +4,7 @@ import {
   isAdmin,
 } from "@/lib/supabase-server";
 import { insertPost } from "@/lib/post-store";
-import { failedWrite } from "@/lib/post-write-response";
+import { failedWrite, refusedHtmlPost } from "@/lib/post-write-response";
 import { refreshPublicPages } from "@/lib/public-cache";
 import { safeFetch } from "@/lib/supabase-safe-fetch";
 import { NextRequest, NextResponse } from "next/server";
@@ -72,8 +72,9 @@ export async function POST(request: NextRequest) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return NextResponse.json({ error: "Body must be a JSON object" }, { status: 400 });
   }
-  const { title, slug, description, content, is_published, type, tags, guide_section, guide_order } =
+  const { title, slug, description, content, is_published, type, format, tags, guide_section, guide_order } =
     body as {
+      format?: unknown;
       title?: string;
       slug?: string;
       description?: string | null;
@@ -90,6 +91,15 @@ export async function POST(request: NextRequest) {
       { error: "Title and slug are required" },
       { status: 400 }
     );
+  }
+
+  if (format !== undefined && format !== "normal" && format !== "html") {
+    return NextResponse.json({ error: "Định dạng bài viết không hợp lệ." }, { status: 400 });
+  }
+  const isHtml = format === "html";
+  if (isHtml) {
+    const refused = refusedHtmlPost(type, content);
+    if (refused) return refused;
   }
 
   const supabase = await createSupabaseServerClient();
@@ -110,6 +120,7 @@ export async function POST(request: NextRequest) {
       tags: typeof tags === "string" ? tags : undefined,
       guide_section,
       guide_order,
+      format: isHtml ? "html" : undefined,
     },
     { publish: is_published === true },
   );

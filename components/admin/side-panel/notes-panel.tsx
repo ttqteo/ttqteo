@@ -279,7 +279,7 @@ export function NoteCard({
   );
 }
 
-// Same colours as the editor's save dot (app/admin/edit/[id]/edit-post-client.tsx).
+// Same colours as the editor's save dot (app/admin/edit/[id]/editor-chrome.tsx).
 const SAVE_DOT: Record<SaveState, { dot: string; label: string }> = {
   dirty: { dot: "bg-amber-500", label: "Chưa lưu" },
   saving: { dot: "bg-amber-500 animate-pulse", label: "Đang lưu" },

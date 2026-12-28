@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HTML_POST_MAX_BYTES } from "@/lib/html-post";
 import { createFakeBlogs, type FakeBlogs } from "@/tests/helpers/fake-blogs";
 
 const mocks = vi.hoisted(() => ({
@@ -612,5 +613,152 @@ describe("POST /api/posts: one insert, and never a success for a post that was n
     mocks.admin = false;
     expect((await post({ title: "New", slug: "new" })).status).toBe(403);
     expect(db.calls).toHaveLength(0);
+  });
+});
+
+const bigHtml = `<p>${"x".repeat(HTML_POST_MAX_BYTES)}</p>`;
+// Two bytes a letter: under the limit in characters, over it in UTF-8.
+const bigUtf8 = "é".repeat(HTML_POST_MAX_BYTES / 2 + 1);
+
+describe("POST /api/posts: an HTML post", () => {
+  const inserts = () => db.calls.filter((call) => call.op === "insert");
+
+  it("creates an HTML post of type article, and keeps the page as sent", async () => {
+    const page = "<!doctype html>\r\n<title>x</title><script>let a = 1</script>";
+    const res = await post({ title: "Page", slug: "page", content: page, format: "html" });
+
+    expect(res.status).toBe(200);
+    const row = await res.json();
+    expect(row).toMatchObject({ format: "html", type: "article", content: page, is_published: false });
+  });
+
+  it("does not name the column for a normal post", async () => {
+    await post({ title: "New", slug: "new", format: "normal" });
+    expect(Object.keys(inserts()[0].payload!)).not.toContain("format");
+  });
+
+  it.each([["other"], [""], [null], [1]])("format %j is 400 with an error and no query", async (format) => {
+    const res = await post({ title: "New", slug: "new", format });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toEqual(expect.any(String));
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("an HTML guide is 400 html_guide with no query", async () => {
+    const res = await post({ title: "New", slug: "new", format: "html", type: "guide" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.any(String), code: "html_guide" });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["ascii", bigHtml],
+    ["two-byte", bigUtf8],
+  ])("a page over the limit (%s) is 413 too_large and says the size and the image button", async (_name, content) => {
+    const res = await post({ title: "New", slug: "new", format: "html", content });
+
+    expect(res.status).toBe(413);
+    const body = await res.json();
+    expect(body.code).toBe("too_large");
+    expect(body.error).toMatch(/2\.01 MB/);
+    expect(body.error).toMatch(/nút ảnh/);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("a page at the limit is accepted", async () => {
+    const res = await post({
+      title: "New",
+      slug: "new",
+      format: "html",
+      content: "x".repeat(HTML_POST_MAX_BYTES),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("a normal post over the limit is still accepted", async () => {
+    const res = await post({ title: "New", slug: "new", content: bigHtml });
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("PUT /api/posts/[id]: an HTML post", () => {
+  const reads = () => db.calls.filter((call) => call.op === "select");
+  const updates = () => db.calls.filter((call) => call.op === "update");
+
+  beforeEach(() => {
+    db.rows[0].format = "html";
+  });
+
+  it("a format in the body changes the other fields and not the format", async () => {
+    const res = await put({ title: "Renamed", format: "normal", expected_updated_at: V1 });
+    expect(res.status).toBe(200);
+    expect(db.get("p1")).toMatchObject({ title: "Renamed", format: "html" });
+    expect(Object.keys(lastUpdate()!.payload!)).not.toContain("format");
+  });
+
+  it("a normal post is not turned into HTML either", async () => {
+    db.rows[0].format = "normal";
+    await put({ title: "Renamed", format: "html", expected_updated_at: V1 });
+    expect(db.get("p1")).toMatchObject({ title: "Renamed", format: "normal" });
+  });
+
+  it("type guide is 400 html_guide and writes nothing", async () => {
+    const res = await put({ type: "guide", expected_updated_at: V1 });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.any(String), code: "html_guide" });
+    expect(updates()).toHaveLength(0);
+  });
+
+  it("content over the limit is 413 too_large and writes nothing", async () => {
+    const res = await put({ content: bigHtml, expected_updated_at: V1 });
+    expect(res.status).toBe(413);
+    const body = await res.json();
+    expect(body.code).toBe("too_large");
+    expect(body.error).toMatch(/nút ảnh/);
+    expect(updates()).toHaveLength(0);
+    expect(db.get("p1")!.content).toBe("<p>Hello body</p>");
+  });
+
+  it("an ordinary save is one statement, with no read first", async () => {
+    await put({ content: "<p>x</p>", type: "article", expected_updated_at: V1 });
+    expect(reads()).toHaveLength(0);
+    expect(updates()).toHaveLength(1);
+  });
+
+  it("a normal post over the limit, or made a guide, is still saved", async () => {
+    db.rows[0].format = "normal";
+    const res = await put({ content: bigHtml, type: "guide", expected_updated_at: V1 });
+    expect(res.status).toBe(200);
+    expect(db.get("p1")!.content).toBe(bigHtml);
+  });
+
+  it("a post that is not there is still 404", async () => {
+    const res = await put({ type: "guide", expected_updated_at: V1 }, "nope");
+    expect(res.status).toBe(404);
+  });
+
+  it("a read that fails writes nothing", async () => {
+    db.failNextRead({ message: "connection reset", code: "XX000" });
+    const res = await put({ type: "guide", expected_updated_at: V1 });
+    expect(res.status).toBe(500);
+    expect(updates()).toHaveLength(0);
+  });
+});
+
+describe("a database without the format column", () => {
+  beforeEach(() => {
+    db = createFakeBlogs({ missing: ["format"] });
+    db.seed({ id: "p1", slug: "hello", content: "<p>x</p>", updated_at: V1 });
+    mocks.client = db.client;
+  });
+
+  it("creates and saves a normal post", async () => {
+    expect((await post({ title: "New", slug: "new", content: "<p>y</p>" })).status).toBe(200);
+    expect((await put({ content: "<p>z</p>", type: "article", expected_updated_at: V1 })).status).toBe(200);
+  });
+
+  it("saves a normal post that needs the read", async () => {
+    const res = await put({ type: "guide", content: bigHtml, expected_updated_at: V1 });
+    expect(res.status).toBe(200);
   });
 });

@@ -7,11 +7,13 @@ import imageCompression from "browser-image-compression";
 import { toast } from "sonner";
 
 export function useImageUpload() {
-  const [isUploading, setIsUploading] = useState(false);
+  // A count, not a flag: several uploads run at once, and the first to end must
+  // not say that all have.
+  const [running, setRunning] = useState(0);
   const supabase = createSupabaseBrowserClient();
 
   const uploadImage = async (file: File): Promise<string | null> => {
-    setIsUploading(true);
+    setRunning((n) => n + 1);
     try {
       // Đổi sang WebP. Để xuống 200KB, PNG phải nén mất dữ liệu nên chữ trong
       // ảnh chụp màn hình dễ mờ và vỡ màu; WebP giữ ảnh rõ hơn ở cùng dung
@@ -59,9 +61,9 @@ export function useImageUpload() {
       toast.error(error.message || "Failed to upload image");
       return null;
     } finally {
-      setIsUploading(false);
+      setRunning((n) => n - 1);
     }
   };
 
-  return { uploadImage, isUploading };
+  return { uploadImage, isUploading: running > 0 };
 }
