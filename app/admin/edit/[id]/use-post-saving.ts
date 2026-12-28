@@ -41,7 +41,7 @@ export type PostFields = {
 /** How long the editor sits still before a draft is written. */
 const AUTOSAVE_MS = 5000;
 
-/** Said by a save that would replace the page while an upload is running. */
+/** Said when a save or a reload would replace the page while an upload is running. */
 const UPLOADING_MESSAGE = "Ảnh đang tải lên. Đợi tải xong rồi lưu.";
 
 /** The text of the post the way the local draft and the baseline hold it. */
@@ -160,9 +160,17 @@ export function usePostSaving<T extends PostFields>({
   // the author typed while the request was in flight it reads this instead.
   // Kept in a layout effect, which a render commits before any answer is handled.
   const currentBodyRef = useRef<EditorDraftBody>(initialBody);
+  // `uploading` is read the same way: an upload can start during a save.
+  const uploadingRef = useRef(uploading);
   useLayoutEffect(() => {
     currentBodyRef.current = bodyOf(post);
+    uploadingRef.current = uploading;
   });
+
+  // The id of a post that this tab has created, while the move to its address
+  // waits for an upload: the move mounts a new editor, and the image would have
+  // nowhere to go.
+  const [heldMove, setHeldMove] = useState<string | null>(null);
 
   // A manual save in flight must not be raced by the autosave timer.
   const loadingActionRef = useRef<string | null>(null);
@@ -255,6 +263,22 @@ export function usePostSaving<T extends PostFields>({
     },
     [draftSlot, saver],
   );
+
+  // The move that an upload held back, once no upload and no save is running.
+  // The image, and what was typed meanwhile, go into the local draft of the
+  // post's id, where the page that opens finds them and offers them.
+  useEffect(() => {
+    if (heldMove === null || uploading || loadingAction) return;
+    // Not at once: the upload ends just before its tag goes into the text.
+    const timer = window.setTimeout(() => {
+      // A draft written when the post was created may be older than a save since.
+      clearEditorDraft(heldMove);
+      afterGoodSave(baselineRef.current);
+      setHeldMove(null);
+      router.replace(`/admin/edit/${heldMove}`);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [heldMove, uploading, loadingAction, afterGoodSave, router]);
 
   // Autosave. The local snapshot is the part that survives a reload and is
   // written for every post; the server write is deliberately narrower. A post
@@ -525,8 +549,10 @@ export function usePostSaving<T extends PostFields>({
         }
         if (result.created) {
           // After creating a new post we want the URL to match the new id so
-          // subsequent saves use PUT, but keep the user in the editor.
-          router.replace(`/admin/edit/${result.post.id}`);
+          // subsequent saves use PUT, but keep the user in the editor. An upload
+          // that started during this save holds the move back.
+          if (uploadingRef.current) setHeldMove(result.post.id);
+          else router.replace(`/admin/edit/${result.post.id}`);
         } else if (!isNew) {
           // Refresh server data (drafts list, lastSaved etc.) without leaving.
           // Not while the replace above is still landing: that brings fresh
@@ -566,6 +592,11 @@ export function usePostSaving<T extends PostFields>({
   // The reload button of the conflict notice. The typed text is already in the
   // local draft, and the restore banner offers it again once the page is back.
   const reloadAfterConflict = () => {
+    // The draft holds the text and not an image that is still on its way.
+    if (uploading) {
+      toast.error(UPLOADING_MESSAGE);
+      return;
+    }
     skipLeavePromptRef.current = true;
     window.location.reload();
   };
@@ -600,6 +631,8 @@ export function usePostSaving<T extends PostFields>({
   const leaveWithoutSaving = () => {
     const href = pendingHref;
     setPendingHref(null);
+    // The author goes elsewhere, so a move that waits for an upload is off.
+    setHeldMove(null);
     if (href) router.push(href);
   };
   const saveAndLeave = () => {

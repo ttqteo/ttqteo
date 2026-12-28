@@ -92,6 +92,8 @@ const sent = () =>
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  router.push.mockClear();
+  router.replace.mockClear();
   toast.success.mockClear();
   toast.error.mockClear();
   fetchMock = vi.fn(async () => ({
@@ -106,6 +108,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("refuse", () => {
@@ -256,6 +259,118 @@ describe("uploading", () => {
     expect(unloadPrevented()).toBe(false);
     await clickLink();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  /** A server whose answers wait for `land`, for a save that is still in flight. */
+  const slowServer = () => {
+    const waiting: (() => void)[] = [];
+    fetchMock.mockImplementation(async () => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return { ok: true, status: 200, json: async () => ({ id: "p9", updated_at: V2 }) };
+    });
+    return {
+      land: async () => {
+        waiting.shift()?.();
+        await settle();
+      },
+    };
+  };
+  const newPost = (uploading: boolean) => <Page postId={null} newDraftSlot="html" uploading={uploading} />;
+
+  it.each(["Save Draft", "Publish"])(
+    "holds the move to the new address when an upload starts during the first save (%s)",
+    async (button) => {
+      const server = slowServer();
+      const view = render(newPost(false));
+      await settle();
+      type("words");
+      await press(button);
+      view.rerender(newPost(true));
+      await server.land();
+      await wait(AUTOSAVE_MS * 2);
+      expect(router.replace).not.toHaveBeenCalled();
+
+      // The count of uploads ends just before the tag goes in.
+      view.rerender(newPost(false));
+      type("words <img>");
+      await settle();
+
+      expect(router.replace.mock.calls).toEqual([["/admin/edit/p9"]]);
+      expect(sent()).toHaveLength(1);
+      // The page that opens reads its draft by the id, and offers the image there.
+      expect(readEditorDraft("p9")).toMatchObject({ content: "words <img>", updatedAt: V2 });
+      expect(readEditorDraft("html")).toBeNull();
+    },
+  );
+
+  it("moves once a second save has landed too, and leaves no old draft behind", async () => {
+    const server = slowServer();
+    const view = render(newPost(false));
+    await settle();
+    type("words");
+    await press("Save Draft");
+    type("more words");
+    view.rerender(newPost(true));
+    await server.land();
+    expect(readEditorDraft("p9")?.content).toBe("more words");
+
+    await press("Save Draft");
+    view.rerender(newPost(false));
+    await settle();
+    expect(router.replace).not.toHaveBeenCalled();
+    await server.land();
+    await settle();
+
+    expect(sent()).toMatchObject([{ content: "words" }, { content: "more words" }]);
+    expect(router.replace.mock.calls).toEqual([["/admin/edit/p9"]]);
+    expect(readEditorDraft("p9")).toBeNull();
+  });
+
+  it("does not move to the new address after the author chose to leave", async () => {
+    const server = slowServer();
+    // Not /admin: the test above has let a click go there, and a link to the
+    // page the author is on is not leaving.
+    const page = (uploading: boolean) => (
+      <>
+        <a href="/admin/tasks">elsewhere</a>
+        {newPost(uploading)}
+      </>
+    );
+    const view = render(page(false));
+    await settle();
+    type("words");
+    await press("Save Draft");
+    view.rerender(page(true));
+    await server.land();
+
+    await clickLink();
+    await press("Thoát không lưu");
+    view.rerender(page(false));
+    await settle();
+
+    expect(router.push.mock.calls).toEqual([["/admin/tasks"]]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("does not reload from the conflict notice while an upload runs", async () => {
+    const reload = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, reload } as Location);
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 409, json: async () => ({}) }));
+    const view = render(<Page uploading />);
+    await settle();
+    type("words");
+    await press("Save Draft");
+    toast.error.mockClear();
+
+    await press("Tải lại trang");
+    expect(reload).not.toHaveBeenCalled();
+    expect(toast.error.mock.calls).toEqual([[NOTICE]]);
+    expect(unloadPrevented()).toBe(true);
+
+    view.rerender(<Page uploading={false} />);
+    await press("Tải lại trang");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(unloadPrevented()).toBe(false);
   });
 });
 
