@@ -44,7 +44,7 @@ export function postsWithTag(posts: UnifiedPost[], tag: string): UnifiedPost[] {
  * A tag page mixes post types, and guide chapters have one canonical URL under
  * their series hub — `/blog/<slug>` only redirects there.
  */
-export function hrefForPost(post: UnifiedPost): string {
+export function hrefForPost(post: Pick<UnifiedPost, "slug" | "type" | "tags">): string {
   if (post.type === "guide") {
     const tags = parseTags(post.tags);
     const series = GUIDE_SERIES.find((s) => tags.includes(s.tag));

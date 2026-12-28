@@ -644,11 +644,10 @@ describe("POST /api/posts: an HTML post", () => {
     expect(db.calls).toHaveLength(0);
   });
 
-  it("an HTML guide is 400 html_guide with no query", async () => {
-    const res = await post({ title: "New", slug: "new", format: "html", type: "guide" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: expect.any(String), code: "html_guide" });
-    expect(db.calls).toHaveLength(0);
+  it("creates an HTML post that is a chapter of a series", async () => {
+    const res = await post({ title: "New", slug: "new", format: "html", type: "guide", tags: "java-core" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ format: "html", type: "guide", tags: "java-core" });
   });
 
   it.each([
@@ -702,11 +701,12 @@ describe("PUT /api/posts/[id]: an HTML post", () => {
     expect(db.get("p1")).toMatchObject({ title: "Renamed", format: "normal" });
   });
 
-  it("type guide is 400 html_guide and writes nothing", async () => {
-    const res = await put({ type: "guide", expected_updated_at: V1 });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: expect.any(String), code: "html_guide" });
-    expect(updates()).toHaveLength(0);
+  it("becomes a chapter of a series in one statement, with no read first", async () => {
+    const res = await put({ type: "guide", tags: "java-core", expected_updated_at: V1 });
+    expect(res.status).toBe(200);
+    expect(db.get("p1")).toMatchObject({ format: "html", type: "guide", tags: "java-core" });
+    expect(reads()).toHaveLength(0);
+    expect(updates()).toHaveLength(1);
   });
 
   it("content over the limit is 413 too_large and writes nothing", async () => {
@@ -733,13 +733,13 @@ describe("PUT /api/posts/[id]: an HTML post", () => {
   });
 
   it("a post that is not there is still 404", async () => {
-    const res = await put({ type: "guide", expected_updated_at: V1 }, "nope");
+    const res = await put({ content: bigHtml, expected_updated_at: V1 }, "nope");
     expect(res.status).toBe(404);
   });
 
   it("a read that fails writes nothing", async () => {
     db.failNextRead({ message: "connection reset", code: "XX000" });
-    const res = await put({ type: "guide", expected_updated_at: V1 });
+    const res = await put({ content: bigHtml, expected_updated_at: V1 });
     expect(res.status).toBe(500);
     expect(updates()).toHaveLength(0);
   });

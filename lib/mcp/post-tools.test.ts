@@ -1036,19 +1036,31 @@ describe("HTML posts", () => {
     },
   );
 
-  it("refuses type guide, on create and on update", async () => {
-    seedPage();
-    for (const [tool, args] of [
-      ["create_draft", { ...input, slug: "new-page", type: "guide" }],
-      ["update_post", { post: HTML_ID, type: "guide" }],
-    ] as const) {
-      const reply = await call(tool, args);
-      expect(reply.isError, tool).toBe(true);
-      expect(reply.text, tool).toMatch(/always an article.*"article"/);
-    }
-    expect(writes()).toHaveLength(0);
+  const chapter = { type: "guide", tags: ["java-core"], guide_section: "internals", guide_order: 3 } as const;
 
-    expect((await call("update_post", { post: HTML_ID, type: "article" })).isError).toBe(false);
+  it("create_draft makes an HTML post a chapter of a series", async () => {
+    const reply = await call("create_draft", { ...input, ...chapter });
+    expect(reply.isError).toBe(false);
+    expect(reply.json).toMatchObject({ format: "html", type: "guide", warnings: [] });
+    expect(reply.json.url).toMatch(/\/series\/java-core\/a-page$/);
+    expect(db.get(reply.json.id)).toMatchObject({ content: PAGE, guide_section: "internals", guide_order: 3 });
+  });
+
+  it("update_post moves a live HTML post from the blog into a series, and leaves the page alone", async () => {
+    seedPage({ type: "article", is_published: true });
+    const reply = await call("update_post", { post: HTML_ID, ...chapter });
+    expect(reply.isError).toBe(false);
+    expect(reply.json).toMatchObject({ format: "html", type: "guide", previous: { type: "article" }, warnings: [] });
+    expect(reply.json.url).toMatch(/\/series\/java-core\/a-page$/);
+    expect(db.get(HTML_ID)!.content).toBe(PAGE);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns about an HTML guide that has no series tag", async () => {
+    seedPage();
+    const reply = await call("update_post", { post: HTML_ID, type: "guide" });
+    expect(reply.isError).toBe(false);
+    expect(reply.json.warnings).toEqual([expect.stringMatching(/no series tag/)]);
   });
 
   it("refuses content over the limit: created, replaced, or grown by replacements", async () => {

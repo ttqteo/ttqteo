@@ -380,6 +380,46 @@ export const steps = [
   },
 
   {
+    // An article the readers already have a link to moves into a series.
+    name: "html-post-chapter",
+    async run(ctx) {
+      const { page, baseUrl, fake } = ctx;
+      const row = seed(fake, "chapter", BOARD_PAGE);
+      const chapterPath = `/series/java-core/${row.slug}`;
+
+      await page.goto(`${baseUrl}${postPath(row)}`);
+      await frameOf(page, row);
+      assert.equal(new URL(page.url()).pathname, postPath(row), "an article stays under /blog");
+
+      await put(ctx, row, {
+        type: "guide",
+        tags: "java-core",
+        guide_section: "internals",
+        guide_order: 3,
+        expected_updated_at: row.updated_at,
+      });
+
+      // The page made before the move may be served once while the new one is made.
+      const deadline = Date.now() + 20_000;
+      while (new URL(page.url()).pathname !== chapterPath && Date.now() < deadline) {
+        await page.goto(`${baseUrl}${postPath(row)}`);
+        await page.waitForURL(`**${chapterPath}`, { timeout: 1000 }).catch(() => {});
+      }
+      assert.equal(new URL(page.url()).pathname, chapterPath, "the old address leads to the chapter");
+
+      for (const size of [WIDE, PHONE]) {
+        await page.setViewportSize(size);
+        await page.goto(`${baseUrl}${chapterPath}`);
+        const frame = await frameOf(page, row);
+        await frame.getByRole("heading", { level: 1, name: "Vòng hash nhất quán" }).waitFor();
+        assert.equal(await page.locator("main h1, main article").count(), 0, `${size.width}: no title block`);
+        await assertFills(page, `chapter ${size.width}`);
+        await ctx.shot(`HTML chapter ${size.width}`);
+      }
+    },
+  },
+
+  {
     name: "html-post-empty-and-gone",
     async run(ctx) {
       const { page, baseUrl, fake, login } = ctx;

@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
   }
   const isHtml = format === "html";
   if (isHtml) {
-    const refused = refusedHtmlPost(type, content);
+    const refused = refusedHtmlPost(content);
     if (refused) return refused;
   }
 

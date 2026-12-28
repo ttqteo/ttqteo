@@ -121,6 +121,25 @@ describe("which writing page opens", () => {
   });
 });
 
+describe("the address of the post", () => {
+  it("is under /blog for an article, and under its series for a chapter", async () => {
+    rows.set("a1", { ...htmlPost, id: "a1", format: "html", type: "article", tags: "java-core" });
+    rows.set("g1", { ...htmlPost, id: "g1", format: "html", type: "guide", tags: "java-core" });
+    const open = async (id: string) =>
+      EditPostPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+
+    const { unmount } = render(await open("a1"));
+    await settle();
+    expect(screen.getByText("/blog/")).toBeInTheDocument();
+    unmount();
+
+    render(await open("g1"));
+    await settle();
+    expect(screen.getByText("/series/java-core/")).toBeInTheDocument();
+    expect(screen.queryByText("/blog/")).toBeNull();
+  });
+});
+
 describe("the bodies of the saves", () => {
   it("creates a new post as an HTML article", async () => {
     render(<EditHtmlClient isNew />);

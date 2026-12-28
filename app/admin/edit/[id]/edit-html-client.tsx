@@ -14,6 +14,7 @@ import { useImageUpload } from "@/components/use-image-upload";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { editorTitle } from "@/lib/editor-title";
 import { HTML_POST_MAX_BYTES, htmlPostBytes, htmlPostMegabytes, tooLargeMessage } from "@/lib/html-post";
+import { hrefForPost } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 import { CodeXmlIcon, ImageIcon, Loader2Icon } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -69,6 +70,8 @@ type HtmlPostData = {
   description: string;
   content: string;
   is_published: boolean;
+  /** Read only here: a save never sends it, so a chapter stays a chapter. */
+  type?: "article" | "guide";
   tags: string;
   /** The version of the post, as the string the database sent (see lib/post-saver.ts). */
   updated_at?: string;
@@ -124,6 +127,9 @@ export default function EditHtmlClient({
     refuse,
     uploading: isUploading,
   });
+
+  // "/blog/", or "/series/<topic>/" for a chapter: the address without its slug.
+  const addressPrefix = hrefForPost({ slug: "", type: initialData?.type ?? "article", tags: post.tags });
 
   const touchSlug = useSlugFromTitle({ title: post.title, isNew, setPost });
 
@@ -222,7 +228,7 @@ export default function EditHtmlClient({
         <label className={cn(LABEL, "md:flex-[4_1_0]")}>
           Đường dẫn
           <span className={cn(BOX, "flex items-center font-mono text-[13px] focus-within:ring-1 focus-within:ring-ring")}>
-            <span className="shrink-0 text-muted-foreground">/blog/</span>
+            <span className="shrink-0 text-muted-foreground">{addressPrefix}</span>
             <input
               type="text"
               value={post.slug}

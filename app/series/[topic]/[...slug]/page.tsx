@@ -1,3 +1,4 @@
+import { HtmlPostPage } from "@/components/html-post-page";
 import { PostBody } from "@/components/post-body";
 import { ReaderArticle } from "@/components/reader-article";
 import {
@@ -9,6 +10,7 @@ import {
   hasTag,
   prevNext,
 } from "@/lib/guides";
+import { rawHtmlPath } from "@/lib/html-post";
 import { chapterMetaItems } from "@/lib/post-meta";
 import { readMinutes } from "@/lib/read-time";
 import { shareOpenGraph } from "@/lib/share-metadata";
@@ -69,6 +71,12 @@ export default async function GuideChapterPage(props: PageProps) {
     !hasTag({ tags: post.tags ?? undefined }, series.tag)
   ) {
     notFound();
+  }
+
+  // A whole page of its own: only its address goes into this one, so its script
+  // never runs as the site. It has no prev and next links; the hub lists it.
+  if (post.format === "html") {
+    return <HtmlPostPage title={post.title} src={rawHtmlPath(post.slug)} />;
   }
 
   const all = await getPublishedSupabasePosts();

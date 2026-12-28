@@ -76,6 +76,7 @@ export default async function EditPostPage({ params, searchParams }: PageProps) 
           description: post.description || "",
           content: post.content || "",
           is_published: post.is_published,
+          type: post.type === "guide" ? "guide" : "article",
           tags: post.tags || "",
           updated_at: post.updated_at,
         }}

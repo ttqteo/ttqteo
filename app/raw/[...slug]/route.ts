@@ -3,9 +3,10 @@ import { getPublishedHtmlContent } from "@/lib/posts";
 
 /**
  * The HTML of a live HTML post, exactly as stored: what the frame on
- * /blog/<slug> loads. Every answer carries the sandbox header, the 404 too, so
- * the address is safe to open without the frame. Cached like the blog page, and
- * refreshPublicPages() marks it stale with the rest.
+ * /blog/<slug> or /series/<topic>/<slug> loads. Every answer carries the
+ * sandbox header, the 404 too, so the address is safe to open without the
+ * frame. Cached like the blog page, and refreshPublicPages() marks it stale
+ * with the rest.
  */
 export const dynamic = "force-static";
 export const revalidate = 300;

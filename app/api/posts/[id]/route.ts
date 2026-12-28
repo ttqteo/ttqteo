@@ -139,10 +139,10 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
   const supabase = await createSupabaseServerClient();
 
-  // The row's kind is read only when the body could break a rule of an HTML
+  // The row's kind is read only when the content is over the limit of an HTML
   // post, so every other save stays one statement. `*`, not `format`: the
   // column may not be there yet.
-  const refused = refusedHtmlPost(patch.type, patch.content);
+  const refused = refusedHtmlPost(patch.content);
   if (refused) {
     const { data, error } = await supabase.from("blogs").select("*").eq("id", id);
     if (error) return failedWrite({ status: "error", message: error.message }, "posts PUT");

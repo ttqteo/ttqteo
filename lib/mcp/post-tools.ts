@@ -70,7 +70,7 @@ const GUIDE_RULES = `A guide needs a series tag in \`tags\` to have a public pag
 
 /** What a page needs to know about where it runs. */
 const HTML_RULES = [
-  "An HTML post is a whole page with its own CSS and JavaScript, stored and served exactly as sent. It is always an article, and its format is set when it is created and never changes.",
+  "An HTML post is a whole page with its own CSS and JavaScript, stored and served exactly as sent. It can be an article or a guide, and its format is set when it is created and never changes.",
   "The page runs sandboxed in a frame under the site's 56px bar, so:",
   "- it needs its own viewport meta tag and its own heading: the site shows no title, date or tags around it;",
   "- localStorage and IndexedDB throw, so catch the error;",
@@ -333,8 +333,6 @@ const MARKDOWN_FOR_HTML_POST =
 const HTML_FOR_NORMAL_POST =
   "This is a normal post, which does not take `html`. Send `markdown` to rewrite it, or `replacements` to change parts of it. For a whole HTML page, create a new post with create_draft and `html`.";
 
-const HTML_POST_AS_GUIDE = 'An HTML post is always an article. Send type "article", or leave type out.';
-
 const NO_FORMAT_COLUMN =
   "The database has no format column yet, so it cannot hold an HTML post. The owner has to run supabase/add_blogs_format_column.sql in Supabase first.";
 
@@ -518,7 +516,6 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
         if ("error" in converted) return fail(converted.error);
         content = converted;
       } else {
-        if (args.type === "guide") return fail(HTML_POST_AS_GUIDE);
         const tooBig = sizeProblem(args.html!);
         if (tooBig) return fail(tooBig);
         content = { html: args.html!, warnings: [] };
@@ -584,7 +581,6 @@ export function registerPostTools(server: McpServer, context: PostToolContext): 
       if (isHtmlPost && markdown !== undefined) return fail(MARKDOWN_FOR_HTML_POST);
       if (markdown !== undefined && WHOLE_PAGE.test(markdown)) return fail(PAGE_AS_MARKDOWN);
       if (!isHtmlPost && html !== undefined) return fail(HTML_FOR_NORMAL_POST);
-      if (isHtmlPost && args.type === "guide") return fail(HTML_POST_AS_GUIDE);
       const converted = markdown !== undefined ? convert(markdown) : undefined;
       if (converted && "error" in converted) return fail(converted.error);
 
