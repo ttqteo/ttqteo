@@ -125,10 +125,13 @@ async function assertFills(page, where) {
   const m = await page.evaluate(() => {
     window.scrollTo(0, 100_000);
     const frame = document.querySelector("iframe").getBoundingClientRect();
+    // Only a chapter has a bar under its frame; it is then the last thing in the window.
+    const chapters = document.querySelector('nav[aria-label="Chapters"]')?.getBoundingClientRect();
     const root = document.scrollingElement;
     return {
       top: frame.top,
-      bottom: frame.bottom,
+      gap: chapters ? chapters.top - frame.bottom : 0,
+      bottom: chapters ? chapters.bottom : frame.bottom,
       left: frame.left,
       width: frame.width,
       barBottom: document.querySelector(".site-navbar").getBoundingClientRect().bottom,
@@ -141,7 +144,8 @@ async function assertFills(page, where) {
   });
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, `${where}: ${what}, got ${a} and ${b}`);
   near(m.top, m.barBottom, "the frame starts under the bar");
-  near(m.bottom, m.windowHeight, "the frame ends at the bottom of the window");
+  near(m.gap, 0, "the chapter bar touches the frame");
+  near(m.bottom, m.windowHeight, "the frame, or its chapter bar, ends at the bottom of the window");
   near(m.left, 0, "the frame starts at the left edge");
   near(m.width, m.windowWidth, "the frame spans the window");
   assert.ok(m.scrollHeight <= m.clientHeight, `${where}: the window scrolls (${m.scrollHeight} > ${m.clientHeight})`);
@@ -386,6 +390,17 @@ export const steps = [
       const { page, baseUrl, fake } = ctx;
       const row = seed(fake, "chapter", BOARD_PAGE);
       const chapterPath = `/series/java-core/${row.slug}`;
+      const neighbor = (name, title, guide_order) =>
+        seed(fake, name, "<p>A normal chapter.</p>", {
+          title,
+          format: "normal",
+          type: "guide",
+          tags: "java-core",
+          guide_section: "internals",
+          guide_order,
+        });
+      const before = neighbor("before", "E2E part 2: data types and the memory model", 2);
+      const after = neighbor("after", "E2E part 3: a deep dive into objects", 4);
 
       await page.goto(`${baseUrl}${postPath(row)}`);
       await frameOf(page, row);
@@ -414,8 +429,23 @@ export const steps = [
         await frame.getByRole("heading", { level: 1, name: "Vòng hash nhất quán" }).waitFor();
         assert.equal(await page.locator("main h1, main article").count(), 0, `${size.width}: no title block`);
         await assertFills(page, `chapter ${size.width}`);
+        const bar = page.getByRole("navigation", { name: "Chapters" });
+        assert.deepEqual(
+          await bar.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+          [`/series/java-core/${before.slug}`, "/series/java-core", `/series/java-core/${after.slug}`],
+          `${size.width}: the bar leads to the chapter before, the series and the chapter after`,
+        );
+        assert.equal(
+          await bar.evaluate((nav) => nav.scrollWidth <= nav.clientWidth && nav.clientHeight < 60),
+          true,
+          `${size.width}: the bar is one line, and long titles are cut`,
+        );
         await ctx.shot(`HTML chapter ${size.width}`);
       }
+
+      await page.getByRole("navigation", { name: "Chapters" }).getByRole("link", { name: after.title }).click();
+      await page.waitForURL(`**/series/java-core/${after.slug}`);
+      await page.getByRole("heading", { level: 1, name: after.title }).waitFor();
     },
   },
 

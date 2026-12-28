@@ -73,16 +73,51 @@ export default async function GuideChapterPage(props: PageProps) {
     notFound();
   }
 
-  // A whole page of its own: only its address goes into this one, so its script
-  // never runs as the site. It has no prev and next links; the hub lists it.
-  if (post.format === "html") {
-    return <HtmlPostPage title={post.title} src={rawHtmlPath(post.slug)} />;
-  }
-
   const all = await getPublishedSupabasePosts();
   const groups = groupChapters(all, series);
   const flat = flattenChapters(groups);
   const { prev, next } = prevNext(flat, slug);
+
+  // A whole page of its own: only its address goes into this one, so its script
+  // never runs as the site. The links sit in a bar under the frame, because the
+  // page fills the window and the site draws nothing inside it.
+  if (post.format === "html") {
+    const link = "truncate py-3 text-muted-foreground transition-colors hover:text-brand";
+    return (
+      <HtmlPostPage
+        title={post.title}
+        src={rawHtmlPath(post.slug)}
+        footer={
+          <nav
+            aria-label="Chapters"
+            className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-4 border-t border-border bg-background px-4 font-mono text-[13px] sm:gap-6 sm:px-6"
+          >
+            {prev ? (
+              <Link href={`/series/${series.tag}/${prev.slug}`} className={link}>
+                ← {prev.title}
+              </Link>
+            ) : (
+              <span />
+            )}
+            <Link href={`/series/${series.tag}`} className={link}>
+              {series.title}
+            </Link>
+            {next ? (
+              <Link
+                href={`/series/${series.tag}/${next.slug}`}
+                className="flex min-w-0 justify-end py-3 text-muted-foreground transition-colors hover:text-brand"
+              >
+                <span className="truncate">{next.title}</span>
+                <span className="shrink-0 whitespace-pre"> →</span>
+              </Link>
+            ) : (
+              <span />
+            )}
+          </nav>
+        }
+      />
+    );
+  }
 
   const html = injectHeadingIds(post.content);
   const tocs = tocFromHtml(html);

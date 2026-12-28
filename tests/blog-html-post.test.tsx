@@ -107,6 +107,7 @@ describe("/blog/<slug> of an HTML post", () => {
     expect(frame.getAttribute("sandbox")).toBe(HTML_POST_SANDBOX);
     expect(screen.queryByTestId("reader-shell")).toBeNull();
     expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("keeps the post's HTML out of the page", async () => {

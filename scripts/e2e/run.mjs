@@ -328,6 +328,10 @@ async function waitForSite(baseUrl, child, logFile) {
 }
 
 async function startSite(fake, outDir) {
+  // `next start` keeps the pages it made in this folder, and a later server reads
+  // them: `freshSite` and a run with --skip-build would see the posts of earlier
+  // steps. The build writes nothing here.
+  fs.rmSync(path.join(root, ".next", "server", "route-cache"), { recursive: true, force: true });
   const logFile = path.join(outDir, "site.log");
   let last = "";
   for (let attempt = 1; attempt <= 3; attempt += 1) {

@@ -1,12 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SupabasePostFull } from "@/lib/posts";
+import type { SupabasePostFull, UnifiedPost } from "@/lib/posts";
 
-const bySlug = vi.hoisted(() => vi.fn<(slug: string) => Promise<SupabasePostFull | null>>());
+const { bySlug, published } = vi.hoisted(() => ({
+  bySlug: vi.fn<(slug: string) => Promise<SupabasePostFull | null>>(),
+  published: vi.fn<() => Promise<UnifiedPost[]>>(),
+}));
 
 vi.mock("@/lib/posts", () => ({
   getPublishedSupabasePostBySlug: (slug: string) => bySlug(slug),
-  getPublishedSupabasePosts: async () => [],
+  getPublishedSupabasePosts: () => published(),
 }));
 // The reader shell, stubbed: these tests ask which of the two the page draws.
 vi.mock("@/components/reader-article", () => ({
@@ -48,11 +51,29 @@ function chapter(over: Partial<SupabasePostFull> = {}): SupabasePostFull {
   };
 }
 
+/** The same chapter as the list of the series has it, or another one. */
+const listed = (slug: string, title: string, guideSection: string, guideOrder: number): UnifiedPost => ({
+  id: slug,
+  slug,
+  title,
+  type: "guide",
+  isPublished: true,
+  source: "supabase",
+  createdAt: "2026-12-28T09:00:00.000Z",
+  updatedAt: "2026-12-28T09:00:00.000Z",
+  tags: "java-core",
+  guideSection,
+  guideOrder,
+});
+const self = listed("2026/12/28/bien-java", "Biến Java", "internals", 3);
+
 const page = (topic = "java-core") =>
   GuideChapterPage({ params: Promise.resolve({ topic, slug: ["2026", "12", "28", "bien-java"] }) });
 
 beforeEach(() => {
   bySlug.mockReset();
+  published.mockReset();
+  published.mockResolvedValue([self]);
 });
 
 describe("/series/<topic>/<slug> of an HTML post", () => {
@@ -70,8 +91,41 @@ describe("/series/<topic>/<slug> of an HTML post", () => {
   it("keeps the post's HTML out of the page, where its script would run as the site", async () => {
     bySlug.mockResolvedValue(chapter());
     const element = await page();
-    expect(JSON.stringify(element)).not.toContain("secret words");
+    // What the browser is sent: every prop of the tree. The component of an
+    // element is left out, because next/link's holds a reference to itself.
+    const sent = JSON.stringify(element, (key, value) =>
+      key === "type" && typeof value !== "string" ? undefined : value,
+    );
+    expect(sent).toContain("/raw/2026/12/28/bien-java");
+    expect(sent).not.toContain("secret words");
     expect(render(element).container.innerHTML).not.toContain("secret words");
+  });
+
+  it("links to the series and to the chapters before and after it, outside the frame", async () => {
+    bySlug.mockResolvedValue(chapter());
+    published.mockResolvedValue([
+      listed("oop", "Phần 3", "oop-data", 3),
+      self,
+      listed("memory", "Phần 2", "internals", 2),
+    ]);
+    render(await page());
+
+    const links = within(screen.getByRole("navigation", { name: "Chapters" })).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["← Phần 2", "/series/java-core/memory"],
+      ["Java Core", "/series/java-core"],
+      ["Phần 3 →", "/series/java-core/oop"],
+    ]);
+    // A long title is cut on a phone, and the arrow after it must not go with it.
+    expect(screen.getByText("Phần 3")).toHaveClass("truncate");
+    expect(screen.getByText("→")).not.toHaveClass("truncate");
+  });
+
+  it("links to the series alone when it is the only chapter", async () => {
+    bySlug.mockResolvedValue(chapter());
+    render(await page());
+    const links = within(screen.getByRole("navigation", { name: "Chapters" })).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/series/java-core"]);
   });
 
   it("is a 404 under a series it is not tagged with", async () => {

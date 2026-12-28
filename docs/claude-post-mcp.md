@@ -27,7 +27,7 @@ Until then, normal posts work as before and an HTML post cannot be created.
 - `update_post` takes `html` to replace the whole page, or `replacements` to change parts of it. Markdown is refused.
 - The kind is set when the post is created and never changes. An HTML post is at most 2 MB.
 - It can be a chapter of a series, like a normal post: type `guide`, a series tag and a `guide_section`. The chapter page
-  shows only the frame, with no links to the previous and next chapter.
+  shows the frame, and under it a thin bar with links to the previous chapter, the series and the next chapter.
 
 The page runs sandboxed in a frame under the site's 56px bar:
 
