@@ -5,6 +5,10 @@ import { ReaderArticle } from "@/components/reader-article";
 vi.mock("@/components/resume/reader-progress-tracker", () => ({
   ReaderProgressTracker: () => null,
 }));
+// Stands in for the counter of /admin/stats, to show which post it was given.
+vi.mock("@/components/view-tracker", () => ({
+  ViewTracker: ({ slug }: { slug: string }) => <i data-view-of={slug} />,
+}));
 vi.mock("@/components/resume/scroll-restorer", () => ({
   ScrollRestorer: () => null,
 }));
@@ -48,6 +52,11 @@ function renderArticle(extra: Partial<React.ComponentProps<typeof ReaderArticle>
 }
 
 describe("ReaderArticle", () => {
+  it("counts a view of the post", () => {
+    const { container } = renderArticle();
+    expect(container.querySelector('[data-view-of="2026/12/01/e2e-baseline-post"]')).not.toBeNull();
+  });
+
   it("sits inside the page frame, in the order back link, title, description, meta row, body", () => {
     const { container } = renderArticle();
 

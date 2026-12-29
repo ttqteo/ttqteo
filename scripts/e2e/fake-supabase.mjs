@@ -4,7 +4,8 @@
 // /rest/v1, the user, refresh and PKCE endpoints and Google sign-in over
 // /auth/v1, and the OAuth server (metadata, client registration, authorize,
 // the consent calls and the token exchange), and the upload to the blog-images
-// bucket with its public address. Everything else is a 404 that is written to
+// bucket with its public address, and the two functions of
+// supabase/add_post_views.sql. Everything else is a 404 that is written to
 // the request log, so a step can see what the site asked for.
 //
 // Nothing here is a real secret: the JWT secret is a constant, so a build that
@@ -512,6 +513,7 @@ export async function startFakeSupabase(options = {}) {
       unhandled: [],
       uploads: new Map(),
       failUpload: false,
+      postViews: [],
       googleUser: "admin",
       counter: 0,
     };
@@ -656,6 +658,41 @@ export async function startFakeSupabase(options = {}) {
   const canSee = (principal, row) => (principal.kind === "user" && principal.admin) || row.is_published === true;
   const canWrite = (principal) => principal.kind === "user" && principal.admin;
 
+  /** The two functions of supabase/add_post_views.sql, over /rest/v1/rpc. */
+  function handleRpc(req, res, name, body, principal) {
+    if (req.method === "POST" && name === "record_post_view") {
+      const known =
+        state.blogs.some((r) => r.slug === body.post_slug && r.is_published) ||
+        state.postViews.some((v) => v.slug === body.post_slug);
+      if (known) {
+        const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString();
+        state.postViews.push({ slug: body.post_slug, hour, source: body.view_source, views: 1 });
+      }
+      return send(res, 200, known);
+    }
+    if (req.method === "POST" && name === "post_view_report") {
+      if (principal.kind !== "user") {
+        return sendPgError(res, new PgError(401, "42501", `permission denied for function ${name}`));
+      }
+      const rows = principal.admin ? state.postViews : [];
+      const day = (hour) => new Date(Date.parse(hour) + 7 * 3_600_000).toISOString().slice(0, 10);
+      // Not added up: the page adds rows of one day, hour or post itself.
+      return send(res, 200, {
+        days: rows
+          .filter((v) => Date.parse(v.hour) > 0)
+          .map((v) => ({ day: day(v.hour), slug: v.slug, source: v.source, views: v.views })),
+        hours: rows
+          .filter((v) => Date.parse(v.hour) > Date.now() - 48 * 3_600_000)
+          .map((v) => ({ hour: v.hour, slug: v.slug, views: v.views })),
+        totals: rows.map((v) => ({ slug: v.slug, views: v.views })),
+      });
+    }
+    return sendPgError(
+      res,
+      new PgError(404, "PGRST202", `Could not find the function public.${name} in the schema cache`),
+    );
+  }
+
   function handleRest(req, res, url, body, principal) {
     const table = decodeURIComponent(url.pathname.slice("/rest/v1/".length));
     if (principal.kind === "invalid") {
@@ -667,6 +704,7 @@ export async function startFakeSupabase(options = {}) {
         message: expired ? "JWT expired" : "JWSError JWSInvalidSignature",
       });
     }
+    if (table.startsWith("rpc/")) return handleRpc(req, res, table.slice("rpc/".length), body, principal);
     const accept = String(req.headers.accept ?? "");
     const wantsObject = accept.includes("application/vnd.pgrst.object+json");
     const prefer = String(req.headers.prefer ?? "");
@@ -1344,6 +1382,12 @@ export async function startFakeSupabase(options = {}) {
       }
       return blogOut(row);
     },
+
+    /** Rows of post_views: `{ slug, hour, source, views }`, the hour as an ISO string. */
+    seedViews(rows) {
+      state.postViews.push(...structuredClone(rows));
+    },
+    postViews: () => snapshot(state.postViews),
 
     /** The next upload to blog-images is answered with an error. */
     failNextUpload() {

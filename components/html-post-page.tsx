@@ -1,4 +1,5 @@
 import { HtmlPostFrame } from "@/components/html-post-frame";
+import { ViewTracker } from "@/components/view-tracker";
 
 /**
  * An HTML post on /blog/<slug> or /series/<topic>/<slug>: its frame under the
@@ -7,10 +8,12 @@ import { HtmlPostFrame } from "@/components/html-post-frame";
  * height of the window and the frame what the bar leaves of it.
  */
 export function HtmlPostPage({
+  slug,
   title,
   src,
   footer,
 }: {
+  slug: string;
   title: string;
   src: string;
   footer?: React.ReactNode;
@@ -21,6 +24,7 @@ export function HtmlPostPage({
         <HtmlPostFrame title={title} src={src} className="absolute inset-0 h-full w-full border-0" />
       </div>
       {footer}
+      <ViewTracker slug={slug} />
     </div>
   );
 }

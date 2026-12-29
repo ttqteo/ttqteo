@@ -27,6 +27,10 @@ vi.mock("@/components/reader-article", () => ({
     </div>
   ),
 }));
+// Stands in for the counter of /admin/stats, to show which post it was given.
+vi.mock("@/components/view-tracker", () => ({
+  ViewTracker: ({ slug }: { slug: string }) => <i data-view-of={slug} />,
+}));
 vi.mock("@/components/post-body", () => ({
   PostBody: ({ html }: { html: string }) => <div dangerouslySetInnerHTML={{ __html: html }} />,
 }));
@@ -108,6 +112,12 @@ describe("/blog/<slug> of an HTML post", () => {
     expect(screen.queryByTestId("reader-shell")).toBeNull();
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("counts a view of the post", async () => {
+    posts.bySlug.mockResolvedValue(full());
+    const { container } = render(await page());
+    expect(container.querySelector('[data-view-of="2026/12/27/hash"]')).not.toBeNull();
   });
 
   it("keeps the post's HTML out of the page", async () => {

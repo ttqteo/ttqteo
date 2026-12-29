@@ -85,6 +85,7 @@ export default async function GuideChapterPage(props: PageProps) {
     const link = "truncate py-3 text-muted-foreground transition-colors hover:text-brand";
     return (
       <HtmlPostPage
+        slug={post.slug}
         title={post.title}
         src={rawHtmlPath(post.slug)}
         footer={

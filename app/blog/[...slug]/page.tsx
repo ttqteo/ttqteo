@@ -121,7 +121,7 @@ export default async function BlogPage(props: PageProps) {
     }
     // A whole page of its own: only its address goes into this one.
     if (dbPost.format === "html") {
-      return <HtmlPostPage title={dbPost.title} src={rawHtmlPath(dbPost.slug)} />;
+      return <HtmlPostPage slug={dbPost.slug} title={dbPost.title} src={rawHtmlPath(dbPost.slug)} />;
     }
     title = dbPost.title;
     description = dbPost.description || null;

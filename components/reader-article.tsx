@@ -9,6 +9,7 @@ import {
 import { ReaderProgressTracker } from "@/components/resume/reader-progress-tracker";
 import { ScrollRestorer } from "@/components/resume/scroll-restorer";
 import TocObserver from "@/components/toc-observer";
+import { ViewTracker } from "@/components/view-tracker";
 import Link from "next/link";
 
 export type ReaderToc = { level: number; text: string; href: string };
@@ -96,6 +97,7 @@ export function ReaderArticle({
         <ScrollToTopButton />
         <ReaderProgressTracker slug={slug} title={title} />
         <ScrollRestorer slug={slug} />
+        <ViewTracker slug={slug} />
       </div>
     </PageFrame>
   );

@@ -92,6 +92,41 @@ describe("a PATCH of a post", () => {
   });
 });
 
+describe("the views of the posts", () => {
+  const rpc = (name: string, token: string, body: Record<string, unknown> = {}) =>
+    fetch(`${fake.url}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: {
+        apikey: fake.anonKey,
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const tokenOf = (user: "admin" | "other") => fake.issueSession(fake.users[user]).access_token;
+
+  it("are counted for a published post only, and read by the admin only", async () => {
+    fake.seedBlog({ slug: "tests/read", title: "Read", is_published: true });
+    fake.seedBlog({ slug: "tests/draft", title: "Draft", is_published: false });
+    const count = async (slug: string) =>
+      (await rpc("record_post_view", fake.anonKey, { post_slug: slug, view_source: "ai" })).json();
+    expect(await count("tests/read")).toBe(true);
+    expect(await count("tests/draft")).toBe(false);
+
+    const report = await (await rpc("post_view_report", tokenOf("admin"))).json();
+    expect(report.totals).toEqual([{ slug: "tests/read", views: 1 }]);
+    expect(report.days).toMatchObject([{ slug: "tests/read", source: "ai", views: 1 }]);
+    expect((await (await rpc("post_view_report", tokenOf("other"))).json()).totals).toEqual([]);
+    expect((await rpc("post_view_report", fake.anonKey)).status).toBe(401);
+  });
+
+  it("answers for a function that is not there as the real API does", async () => {
+    const response = await rpc("increment_views", fake.anonKey);
+    expect(response.status).toBe(404);
+    expect((await response.json()).code).toBe("PGRST202");
+  });
+});
+
 describe("an upload to blog-images", () => {
   const BYTES = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x00, 0xff]);
   const upload = (name: string, token = fake.issueSession(fake.users.admin).access_token) => {

@@ -20,6 +20,10 @@ vi.mock("@/components/reader-article", () => ({
     </div>
   ),
 }));
+// Stands in for the counter of /admin/stats, to show which post it was given.
+vi.mock("@/components/view-tracker", () => ({
+  ViewTracker: ({ slug }: { slug: string }) => <i data-view-of={slug} />,
+}));
 vi.mock("@/components/post-body", () => ({
   PostBody: ({ html }: { html: string }) => <div dangerouslySetInnerHTML={{ __html: html }} />,
 }));
@@ -86,6 +90,12 @@ describe("/series/<topic>/<slug> of an HTML post", () => {
     expect(frame.getAttribute("title")).toBe("Biến Java");
     expect(frame.getAttribute("sandbox")).toBe(HTML_POST_SANDBOX);
     expect(screen.queryByTestId("reader-shell")).toBeNull();
+  });
+
+  it("counts a view of the chapter", async () => {
+    bySlug.mockResolvedValue(chapter());
+    const { container } = render(await page());
+    expect(container.querySelector('[data-view-of="2026/12/28/bien-java"]')).not.toBeNull();
   });
 
   it("keeps the post's HTML out of the page, where its script would run as the site", async () => {
