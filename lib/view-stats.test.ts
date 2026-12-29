@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { axisTicks, lastHours, vietnamDay, vietnamTime, viewStats, type ViewReport } from "@/lib/view-stats";
+import {
+  axisTicks,
+  lastHours,
+  likeStats,
+  vietnamDay,
+  vietnamTime,
+  viewStats,
+  type LikeReport,
+  type ViewReport,
+} from "@/lib/view-stats";
 
 const day = (day: string, slug: string, source: string, views: number) => ({ day, slug, source, views });
 
@@ -62,6 +71,36 @@ describe("viewStats", () => {
     expect(stats).toMatchObject({ total: 1, previous: 1, change: 0, lifetime: 2 });
     expect(stats.posts).toEqual([{ slug: "b", views: 1 }]);
     expect(stats.sources).toEqual([{ source: "direct", views: 1 }]);
+  });
+});
+
+describe("likeStats", () => {
+  const likes: LikeReport = {
+    days: [
+      { day: "2026-12-29", slug: "a", likes: 2 },
+      { day: "2026-12-23", slug: "a", likes: 1 },
+      { day: "2026-12-23", slug: "b", likes: 1 },
+      { day: "2026-12-22", slug: "b", likes: 9 },
+    ],
+    totals: [
+      { slug: "a", likes: 7 },
+      { slug: "b", likes: 10 },
+    ],
+  };
+
+  it("adds up the days of the period, for each post and in all", () => {
+    expect(likeStats(likes, { days: 7, slug: null, today: "2026-12-29" })).toEqual({
+      total: 4,
+      lifetime: 17,
+      posts: new Map([
+        ["a", 3],
+        ["b", 1],
+      ]),
+    });
+  });
+
+  it("keeps every number to one post when asked", () => {
+    expect(likeStats(likes, { days: 7, slug: "b", today: "2026-12-29" })).toMatchObject({ total: 1, lifetime: 10 });
   });
 });
 

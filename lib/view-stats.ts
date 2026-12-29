@@ -8,6 +8,13 @@ export type ViewReport = {
   totals: { slug: string; views: number }[];
 };
 
+/** What post_like_report() in supabase/add_post_likes.sql returns. */
+export type LikeReport = {
+  days: { day: DateKey; slug: string; likes: number }[];
+  /** Lifetime, with the likes from before there were days to put them on. */
+  totals: { slug: string; likes: number }[];
+};
+
 /** The lengths the page offers. The report goes back twice the longest. */
 export const RANGES = [7, 28, 90, 365] as const;
 export type RangeDays = (typeof RANGES)[number];
@@ -75,6 +82,30 @@ export function viewStats(
     posts: rank(current, (row) => row.slug).map(([slug, views]) => ({ slug, views })),
     sources: rank(current, (row) => row.source).map(([source, views]) => ({ source, views })),
   };
+}
+
+export type LikeStats = {
+  total: number;
+  lifetime: number;
+  /** The likes of each post in the period. */
+  posts: Map<string, number>;
+};
+
+/** The likes of the same days as viewStats(). */
+export function likeStats(
+  report: LikeReport,
+  { days, slug, today }: { days: number; slug: string | null; today: DateKey },
+): LikeStats {
+  const first = addDaysToKey(today, 1 - days);
+  const mine = (row: { slug: string }) => slug === null || row.slug === slug;
+  const posts = new Map<string, number>();
+  let total = 0;
+  for (const row of report.days) {
+    if (!mine(row) || row.day < first || row.day > today) continue;
+    posts.set(row.slug, (posts.get(row.slug) ?? 0) + row.likes);
+    total += row.likes;
+  }
+  return { total, lifetime: report.totals.filter(mine).reduce((n, row) => n + row.likes, 0), posts };
 }
 
 /** The last 48 hours, the current one last. */

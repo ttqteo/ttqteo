@@ -120,6 +120,28 @@ describe("the views of the posts", () => {
     expect((await rpc("post_view_report", fake.anonKey)).status).toBe(401);
   });
 
+  it("and their likes are kept by id, so one can be taken back and not sent twice", async () => {
+    fake.seedBlog({ slug: "tests/liked", title: "Liked", is_published: true });
+    const [mine, other] = [crypto.randomUUID(), crypto.randomUUID()];
+    const set = async (post_slug: string, like_id: string, liked: boolean) =>
+      (await rpc("set_post_like", fake.anonKey, { post_slug, like_id, liked })).json();
+    expect(await set("tests/liked", mine, true)).toBe(true);
+    expect(await set("tests/liked", mine, true)).toBe(true);
+    expect(await set("tests/liked", other, true)).toBe(true);
+    expect(await set("tests/nothing-here", mine, true)).toBe(false);
+
+    const likes = async (user: "admin" | "other") =>
+      (await (await rpc("post_like_report", tokenOf(user))).json()).totals;
+    expect(await likes("admin")).toEqual([
+      { slug: "tests/liked", likes: 1 },
+      { slug: "tests/liked", likes: 1 },
+    ]);
+    expect(await set("tests/liked", other, false)).toBe(true);
+    expect(await likes("admin")).toEqual([{ slug: "tests/liked", likes: 1 }]);
+    expect(await likes("other")).toEqual([]);
+    expect((await rpc("post_like_report", fake.anonKey)).status).toBe(401);
+  });
+
   it("answers for a function that is not there as the real API does", async () => {
     const response = await rpc("increment_views", fake.anonKey);
     expect(response.status).toBe(404);

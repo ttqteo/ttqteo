@@ -4,9 +4,11 @@ import { toViewSource, type ViewSource } from "@/lib/post-views";
 import { cn } from "@/lib/utils";
 import {
   lastHours,
+  likeStats,
   RANGES,
   vietnamDay,
   viewStats,
+  type LikeReport,
   type RangeDays,
   type ViewReport,
   type ViewStats,
@@ -33,28 +35,35 @@ const SOURCE_LABELS: Record<ViewSource, string> = {
  */
 export function StatsPage({
   report,
+  likes,
   titles,
   now,
 }: {
   report: ViewReport;
+  /** null when the database does not count likes yet. */
+  likes: LikeReport | null;
   titles: Record<string, string>;
   now: string;
 }) {
   const [days, setDays] = useState<RangeDays>(28);
   const [slug, setSlug] = useState<string | null>(null);
 
-  const stats = useMemo(
-    () => viewStats(report, { days, slug, today: vietnamDay(new Date(now)) }),
-    [report, days, slug, now],
-  );
+  const [stats, liked] = useMemo(() => {
+    const what = { days, slug, today: vietnamDay(new Date(now)) };
+    return [viewStats(report, what), likes && likeStats(likes, what)];
+  }, [report, likes, days, slug, now]);
   const hours = useMemo(() => lastHours(report, slug, new Date(now)), [report, slug, now]);
 
   // A post that was deleted, or got a new slug, has no title to show.
   const titleOf = (key: string) => titles[key] ?? key;
-  const options = report.totals
-    .filter((row) => row.views > 0)
-    .map((row) => row.slug)
-    .sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+  const seen = report.totals.filter((row) => row.views > 0).map((row) => row.slug);
+  const options = [...new Set([...seen, ...(likes?.totals ?? []).map((row) => row.slug)])].sort((a, b) =>
+    titleOf(a).localeCompare(titleOf(b)),
+  );
+  // A like without a view: the tab was open since before the period.
+  const viewed = new Set(stats.posts.map((row) => row.slug));
+  const likedOnly = [...(liked?.posts.keys() ?? [])].filter((key) => !viewed.has(key));
+  const topPosts = [...stats.posts, ...likedOnly.map((key) => ({ slug: key, views: 0 }))];
 
   return (
     // Same top padding as /admin, which also sits under the toolbar with no navbar.
@@ -108,15 +117,32 @@ export function StatsPage({
           </div>
           <DayTable series={stats.series} />
         </Card>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-1">
           <Card title="Last 48 hours">
             <p className="mb-4 text-3xl font-semibold leading-none">
               {count(hours.reduce((n, h) => n + h.views, 0))}
             </p>
             <HourChart hours={hours} />
           </Card>
+          <Card title="Likes">
+            {liked ? (
+              <>
+                <p className="text-3xl font-semibold leading-none">{count(liked.total)}</p>
+                <p className="mt-2 text-sm text-muted-foreground">in the last {days} days</p>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Not counted yet. Run{" "}
+                <code className="break-all font-mono text-foreground">supabase/add_post_likes.sql</code> in the
+                Supabase SQL Editor.
+              </p>
+            )}
+          </Card>
           <Card title="Lifetime">
-            <p className="text-3xl font-semibold leading-none">{count(stats.lifetime)}</p>
+            <dl className="flex flex-wrap gap-x-8 gap-y-3">
+              <Figure label="views" value={stats.lifetime} />
+              {liked && <Figure label="likes" value={liked.lifetime} />}
+            </dl>
           </Card>
         </div>
       </div>
@@ -125,7 +151,12 @@ export function StatsPage({
         {slug === null && (
           <Card title="Top posts">
             <BarList
-              rows={stats.posts.map((row) => ({ key: row.slug, label: titleOf(row.slug), views: row.views }))}
+              rows={topPosts.map((row) => ({
+                key: row.slug,
+                label: titleOf(row.slug),
+                views: row.views,
+                likes: liked ? (liked.posts.get(row.slug) ?? 0) : undefined,
+              }))}
               onPick={setSlug}
             />
           </Card>
@@ -153,6 +184,15 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
       </h2>
       {children}
     </section>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-col-reverse">
+      <dt className="mt-2 text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-3xl font-semibold leading-none">{count(value)}</dd>
+    </div>
   );
 }
 

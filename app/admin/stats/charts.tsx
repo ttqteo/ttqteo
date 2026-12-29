@@ -3,10 +3,13 @@
 import { bareDateParts, displayDate } from "@/lib/display-date";
 import { cn } from "@/lib/utils";
 import { axisTicks, vietnamDay, vietnamTime } from "@/lib/view-stats";
+import { HeartIcon } from "lucide-react";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 
 export const count = (n: number) => n.toLocaleString("en-US");
 const views = (n: number) => `${count(n)} ${n === 1 ? "view" : "views"}`;
+/** The same for a screen reader only, where the page shows a bare number. */
+const unit = (n: number, one: string) => <span className="sr-only">{n === 1 ? ` ${one}` : ` ${one}s`}</span>;
 
 /** The brand orange is too light for a mark on the dark page, so that has a darker step. */
 const MARK = "text-brand dark:text-[#d9703f]";
@@ -208,19 +211,19 @@ export function HourChart({ hours }: { hours: { hour: string; views: number }[] 
   );
 }
 
-/** Names with their views, each over a bar as long as its share of the highest. */
+/** Names with their views, and likes if given, each over a bar as long as its share of the most views. */
 export function BarList({
   rows,
   onPick,
 }: {
-  rows: { key: string; label: string; views: number }[];
+  rows: { key: string; label: string; views: number; likes?: number }[];
   /** Makes each row a button. */
   onPick?: (key: string) => void;
 }) {
   if (rows.length === 0) {
     return <p className="py-6 text-sm text-muted-foreground">No views in this period yet.</p>;
   }
-  const top = rows[0].views;
+  const top = Math.max(1, rows[0].views);
   return (
     <ul>
       {rows.map((row) => {
@@ -230,7 +233,21 @@ export function BarList({
               <span className="truncate" title={row.label}>
                 {row.label}
               </span>
-              <span className="tabular-nums">{count(row.views)}</span>
+              {row.likes === undefined ? (
+                <span className="tabular-nums">{count(row.views)}</span>
+              ) : (
+                <span className="flex shrink-0 tabular-nums">
+                  <span className="flex min-w-10 items-center justify-end gap-1 text-muted-foreground">
+                    <HeartIcon aria-hidden className="h-3 w-3" />
+                    {count(row.likes)}
+                    {unit(row.likes, "like")}
+                  </span>
+                  <span className="min-w-12 text-right">
+                    {count(row.views)}
+                    {unit(row.views, "view")}
+                  </span>
+                </span>
+              )}
             </span>
             <span
               aria-hidden

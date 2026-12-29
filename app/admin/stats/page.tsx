@@ -1,27 +1,31 @@
 import { getAllPosts } from "@/lib/posts";
 import { createSupabaseServerClient, getUser, isAdmin } from "@/lib/supabase-server";
-import type { ViewReport } from "@/lib/view-stats";
+import type { LikeReport, ViewReport } from "@/lib/view-stats";
 import { redirect } from "next/navigation";
 import { StatsPage } from "./stats-page";
 
 export const dynamic = "force-dynamic";
 
-/** null when supabase/add_post_views.sql was never run (the API does not know the function). */
-async function loadReport(): Promise<ViewReport | null> {
+/** null when the SQL file that makes the function was never run (the API does not know it). */
+async function loadReport<T>(name: string): Promise<T | null> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc("post_view_report");
+  const { data, error } = await supabase.rpc(name);
   if (error?.code === "PGRST202") return null;
   // Not an empty page: that would read as "nobody came".
   if (error) throw new Error(`[stats] supabase error: ${error.message}`);
-  return data as ViewReport;
+  return data as T;
 }
 
-/** The views of the posts, as <ViewTracker> counts them. For the admin only. */
+/** The views and likes of the posts, from <ViewTracker> and <LikeButton>. For the admin only. */
 export default async function AdminStatsPage() {
   // /admin already renders the sign-in and unauthorized screens.
   if (!(await getUser()) || !(await isAdmin())) redirect("/admin");
 
-  const [report, posts] = await Promise.all([loadReport(), getAllPosts()]);
+  const [report, likes, posts] = await Promise.all([
+    loadReport<ViewReport>("post_view_report"),
+    loadReport<LikeReport>("post_like_report"),
+    getAllPosts(),
+  ]);
   if (!report) {
     return (
       <div className="mx-auto max-w-2xl px-2 pb-8 pt-12 sm:px-4">
@@ -38,6 +42,7 @@ export default async function AdminStatsPage() {
   return (
     <StatsPage
       report={report}
+      likes={likes}
       titles={Object.fromEntries(posts.map((post) => [post.slug, post.title]))}
       now={new Date().toISOString()}
     />

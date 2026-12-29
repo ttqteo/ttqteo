@@ -92,14 +92,18 @@ export function AdminToolbar({ editPostId }: AdminToolbarProps) {
             {/* Icon only on a phone, so the bar still fits. */}
             <span className="sr-only sm:not-sr-only">notes</span>
           </AdminNavLink>
-          {/* Stats, and Calendar and Task as pages. From md up only: the bar
-              has no room for more icons at 390px. A phone reaches the last two
-              through the sheet, and Stats from the top of the posts list. */}
-          <div className="hidden md:contents">
+          {/* From lg up only: at 768px it pushes the links over "+ new blog".
+              Below that the posts list has this link at its top. */}
+          <div className="hidden lg:contents">
             <AdminNavLink href="/admin/stats">
               <ChartColumnIcon className="w-3.5 h-3.5 shrink-0" />
               stats
             </AdminNavLink>
+          </div>
+          {/* Calendar and Task as pages. From md up only: a phone reaches
+              them through the sheet, and the bar has no room for more icons
+              at 390px. */}
+          <div className="hidden md:contents">
             {PANELS.filter((panel) => panel.id !== "notes").map(({ id, href, label, icon: Icon }) => (
               <AdminNavLink key={id} href={href}>
                 <Icon className="w-3.5 h-3.5 shrink-0" />

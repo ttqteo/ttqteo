@@ -45,6 +45,8 @@ export function Navbar({ className, current }: { className?: string; current?: s
             <NavMenu current={current} />
           </nav>
           <div className="flex items-center gap-1">
+            {/* An HTML post puts its like button here (NavbarLikeButton). */}
+            <span data-post-actions className="contents" />
             <ModeToggle />
             <SheetLeftbar />
           </div>

@@ -76,8 +76,8 @@ function Browser({
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">posts</h1>
         <div className="flex items-center gap-2">
-          {/* Phone only: from md up the toolbar has this link. */}
-          <Button asChild variant="ghost" className="px-2 md:hidden">
+          {/* From lg up the toolbar has this link. */}
+          <Button asChild variant="ghost" className="px-2 lg:hidden">
             <Link href="/admin/stats">stats</Link>
           </Button>
           {/* Phone only. Desktop filters from the sidebar below, where the

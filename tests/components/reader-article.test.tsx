@@ -57,6 +57,15 @@ describe("ReaderArticle", () => {
     expect(container.querySelector('[data-view-of="2026/12/01/e2e-baseline-post"]')).not.toBeNull();
   });
 
+  it("has the like button after the body and before the footer", () => {
+    const { container } = renderArticle({ footer: <nav>the footer</nav> });
+    const button = screen.getByRole("button", { name: "Like this post" });
+    const order = [container.querySelector("[data-reader-content]")!, button, screen.getByText("the footer")];
+    for (const [i, node] of order.slice(1).entries()) {
+      expect(order[i].compareDocumentPosition(node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
   it("sits inside the page frame, in the order back link, title, description, meta row, body", () => {
     const { container } = renderArticle();
 

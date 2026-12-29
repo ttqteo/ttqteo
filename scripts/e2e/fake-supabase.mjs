@@ -4,9 +4,10 @@
 // /rest/v1, the user, refresh and PKCE endpoints and Google sign-in over
 // /auth/v1, and the OAuth server (metadata, client registration, authorize,
 // the consent calls and the token exchange), and the upload to the blog-images
-// bucket with its public address, and the two functions of
-// supabase/add_post_views.sql. Everything else is a 404 that is written to
-// the request log, so a step can see what the site asked for.
+// bucket with its public address, and the functions of
+// supabase/add_post_views.sql and supabase/add_post_likes.sql. Everything else
+// is a 404 that is written to the request log, so a step can see what the site
+// asked for.
 //
 // Nothing here is a real secret: the JWT secret is a constant, so a build that
 // baked the anon key in still matches a later run of the fake (--skip-build).
@@ -514,6 +515,7 @@ export async function startFakeSupabase(options = {}) {
       uploads: new Map(),
       failUpload: false,
       postViews: [],
+      postLikes: [],
       googleUser: "admin",
       counter: 0,
     };
@@ -658,24 +660,47 @@ export async function startFakeSupabase(options = {}) {
   const canSee = (principal, row) => (principal.kind === "user" && principal.admin) || row.is_published === true;
   const canWrite = (principal) => principal.kind === "user" && principal.admin;
 
-  /** The two functions of supabase/add_post_views.sql, over /rest/v1/rpc. */
+  /** The functions of supabase/add_post_views.sql and add_post_likes.sql, over /rest/v1/rpc. */
   function handleRpc(req, res, name, body, principal) {
+    const known =
+      state.blogs.some((r) => r.slug === body.post_slug && r.is_published) ||
+      state.postViews.some((v) => v.slug === body.post_slug);
+    const day = (at) => new Date(Date.parse(at) + 7 * 3_600_000).toISOString().slice(0, 10);
     if (req.method === "POST" && name === "record_post_view") {
-      const known =
-        state.blogs.some((r) => r.slug === body.post_slug && r.is_published) ||
-        state.postViews.some((v) => v.slug === body.post_slug);
       if (known) {
         const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString();
         state.postViews.push({ slug: body.post_slug, hour, source: body.view_source, views: 1 });
       }
       return send(res, 200, known);
     }
+    if (req.method === "POST" && name === "set_post_like") {
+      const at = state.postLikes.findIndex((l) => l.slug === body.post_slug && l.id === body.like_id);
+      if (!body.liked) {
+        if (at !== -1) state.postLikes.splice(at, 1);
+        return send(res, 200, true);
+      }
+      if (known && at === -1) {
+        state.postLikes.push({ slug: body.post_slug, id: body.like_id, liked_at: new Date().toISOString() });
+      }
+      return send(res, 200, known);
+    }
+    if (req.method === "POST" && name === "post_like_report") {
+      if (principal.kind !== "user") {
+        return sendPgError(res, new PgError(401, "42501", `permission denied for function ${name}`));
+      }
+      const rows = principal.admin ? state.postLikes : [];
+      return send(res, 200, {
+        days: rows
+          .filter((l) => Date.parse(l.liked_at) > 0)
+          .map((l) => ({ day: day(l.liked_at), slug: l.slug, likes: 1 })),
+        totals: rows.map((l) => ({ slug: l.slug, likes: 1 })),
+      });
+    }
     if (req.method === "POST" && name === "post_view_report") {
       if (principal.kind !== "user") {
         return sendPgError(res, new PgError(401, "42501", `permission denied for function ${name}`));
       }
       const rows = principal.admin ? state.postViews : [];
-      const day = (hour) => new Date(Date.parse(hour) + 7 * 3_600_000).toISOString().slice(0, 10);
       // Not added up: the page adds rows of one day, hour or post itself.
       return send(res, 200, {
         days: rows
@@ -1388,6 +1413,11 @@ export async function startFakeSupabase(options = {}) {
       state.postViews.push(...structuredClone(rows));
     },
     postViews: () => snapshot(state.postViews),
+    /** Rows of post_likes: `{ slug, id, liked_at }`, the time as an ISO string. */
+    seedLikes(rows) {
+      state.postLikes.push(...structuredClone(rows));
+    },
+    postLikes: () => snapshot(state.postLikes),
 
     /** The next upload to blog-images is answered with an error. */
     failNextUpload() {

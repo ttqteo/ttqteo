@@ -85,13 +85,18 @@ export const steps = [
       await page.getByRole("group", { name: "Views per hour" }).hover();
       await ctx.shot("one post for a week");
 
-      // The way in: from the toolbar, and on a phone from the posts list.
-      for (const width of [1280, 390]) {
+      // The way in: from the toolbar, and on a narrow window from the posts list.
+      for (const width of [1280, 1024, 768, 390]) {
         await page.setViewportSize({ width, height: 844 });
         await page.goto(`${baseUrl}/admin`);
         const link = page.getByRole("link", { name: "stats", exact: true }).filter({ visible: true });
         await link.waitFor();
         assert.equal(await link.count(), 1);
+        if (width >= 768) {
+          const task = await page.getByRole("link", { name: "task", exact: true }).first().boundingBox();
+          const newBlog = await page.getByRole("link", { name: /new blog/ }).first().boundingBox();
+          assert.ok(task.x + task.width <= newBlog.x, `the toolbar's links overlap at ${width} px`);
+        }
         await ctx.shot(`the way in ${width}`);
       }
     },

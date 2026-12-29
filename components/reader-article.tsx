@@ -1,4 +1,5 @@
 import { FadedScroll } from "@/components/faded-scroll";
+import { LikeButton } from "@/components/like-button";
 import { BackLink, PageFrame } from "@/components/page-frame";
 import {
   ReaderContent,
@@ -82,6 +83,9 @@ export function ReaderArticle({
               too, and /admin must not change. */}
           <div className="mt-8 w-full border-t border-border pt-8 sm:mt-10 sm:pt-9 prose-h1:font-serif prose-h2:font-serif prose-h3:font-serif prose-h4:font-serif prose-h1:font-normal prose-h2:font-normal prose-h3:font-normal prose-h4:font-normal prose-h2:text-2xl prose-h3:text-xl prose-h4:text-lg prose-h2:mt-10 prose-h2:mb-3 prose-h3:mt-6 prose-h3:mb-2">
             <ReaderContent>{children}</ReaderContent>
+          </div>
+          <div className="mt-10">
+            <LikeButton slug={slug} />
           </div>
           {footer}
         </article>

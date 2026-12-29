@@ -1,4 +1,5 @@
 import { HtmlPostFrame } from "@/components/html-post-frame";
+import { NavbarLikeButton } from "@/components/like-button";
 import { ViewTracker } from "@/components/view-tracker";
 
 /**
@@ -24,6 +25,7 @@ export function HtmlPostPage({
         <HtmlPostFrame title={title} src={src} className="absolute inset-0 h-full w-full border-0" />
       </div>
       {footer}
+      <NavbarLikeButton slug={slug} />
       <ViewTracker slug={slug} />
     </div>
   );
