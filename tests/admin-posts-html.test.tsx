@@ -27,6 +27,7 @@ const show = (view: "all" | "trash", posts: UnifiedPost[]) =>
     <PostsBrowser
       active={view === "trash" ? [] : posts}
       trash={view === "trash" ? posts : []}
+      views={{}}
       initialQuery={{ ...DEFAULT_QUERY, view }}
     />,
   );

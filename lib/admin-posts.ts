@@ -18,7 +18,7 @@ export type ViewKey =
   | "supabase"
   | "mdx";
 
-export type SortKey = "edited" | "created" | "title";
+export type SortKey = "edited" | "created" | "title" | "views";
 export type SortDir = "asc" | "desc";
 
 export type AdminPostsQuery = {
@@ -40,7 +40,7 @@ export const VIEWS: ViewKey[] = [
   "mdx",
 ];
 
-const SORTS: SortKey[] = ["edited", "created", "title"];
+const SORTS: SortKey[] = ["edited", "created", "title", "views"];
 
 export const DEFAULT_QUERY: AdminPostsQuery = {
   view: "all",
@@ -150,16 +150,29 @@ export function countPosts(
   return counts;
 }
 
-function compare(a: UnifiedPost, b: UnifiedPost, sort: SortKey): number {
+function compare(
+  a: UnifiedPost,
+  b: UnifiedPost,
+  sort: SortKey,
+  views: Record<string, number>,
+): number {
   if (sort === "title") return a.title.localeCompare(b.title);
+  if (sort === "views") {
+    const diff = (views[a.slug] ?? 0) - (views[b.slug] ?? 0);
+    if (diff !== 0) return diff;
+  }
   const field = sort === "created" ? "createdAt" : "updatedAt";
   return new Date(a[field]).getTime() - new Date(b[field]).getTime();
 }
 
-/** `posts` must already be the dataset for the view (see `datasetFor`). */
+/**
+ * `posts` must already be the dataset for the view (see `datasetFor`). `views`
+ * holds the views by slug, for the sort by views; a post not in it has 0.
+ */
 export function filterAndSortPosts(
   posts: UnifiedPost[],
   query: AdminPostsQuery,
+  views: Record<string, number> = {},
 ): UnifiedPost[] {
   const q = query.q.toLowerCase();
   const result = posts.filter((p) => {
@@ -170,7 +183,7 @@ export function filterAndSortPosts(
     );
   });
   result.sort((a, b) => {
-    const c = compare(a, b, query.sort);
+    const c = compare(a, b, query.sort, views);
     return query.dir === "asc" ? c : -c;
   });
   return result;

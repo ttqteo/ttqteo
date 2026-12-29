@@ -37,15 +37,18 @@ import { SearchInput } from "./search-input";
 export function PostsBrowser({
   active,
   trash,
+  views,
   initialQuery,
 }: {
   active: UnifiedPost[];
   trash: UnifiedPost[];
+  /** Lifetime views by slug; null when they could not be read. */
+  views: Record<string, number> | null;
   initialQuery: AdminPostsQuery;
 }) {
   return (
     <PostsQueryProvider initialQuery={initialQuery}>
-      <Browser active={active} trash={trash} />
+      <Browser active={active} trash={trash} views={views} />
     </PostsQueryProvider>
   );
 }
@@ -53,9 +56,11 @@ export function PostsBrowser({
 function Browser({
   active,
   trash,
+  views,
 }: {
   active: UnifiedPost[];
   trash: UnifiedPost[];
+  views: Record<string, number> | null;
 }) {
   const { query } = usePostsQuery();
 
@@ -64,8 +69,8 @@ function Browser({
   const counts = useMemo(() => countPosts(active, trash), [active, trash]);
   const dataset = datasetFor(query.view, active, trash);
   const posts = useMemo(
-    () => filterAndSortPosts(dataset, query),
-    [dataset, query],
+    () => filterAndSortPosts(dataset, query, views ?? {}),
+    [dataset, query, views],
   );
   // Pagination only slices the already filtered, sorted list — the browser
   // still holds and filters every post itself.
@@ -111,6 +116,7 @@ function Browser({
           <SearchInput />
           <PostsTable
             posts={paged.items}
+            views={views}
             query={query}
             isTrash={query.view === "trash"}
             total={dataset.length}

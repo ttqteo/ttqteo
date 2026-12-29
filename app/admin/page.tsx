@@ -3,7 +3,7 @@ import { getUser, isAdmin } from "@/lib/supabase-server";
 import { Suspense } from "react";
 import { LoginButton } from "./login-button";
 import { PostsBrowser } from "./posts-browser";
-import { loadAdminPosts } from "./posts-data";
+import { loadAdminPosts, loadPostViews } from "./posts-data";
 import { PostsBrowserSkeleton } from "./posts-skeleton";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +71,6 @@ export default async function AdminPage({ searchParams }: PageProps) {
  * same query the page always ran — it just stops running again per filter.
  */
 async function PostsBrowserLoader({ query }: { query: AdminPostsQuery }) {
-  const { active, trash } = await loadAdminPosts();
-  return <PostsBrowser active={active} trash={trash} initialQuery={query} />;
+  const [{ active, trash }, views] = await Promise.all([loadAdminPosts(), loadPostViews()]);
+  return <PostsBrowser active={active} trash={trash} views={views} initialQuery={query} />;
 }

@@ -26,6 +26,8 @@ import { AdminPostActions } from "./post-actions";
 interface PostsTableProps {
   /** Rows for the current page only — selection and bulk actions work on these. */
   posts: UnifiedPost[];
+  /** By slug; null when they could not be read. */
+  views: Record<string, number> | null;
   query: AdminPostsQuery;
   isTrash: boolean;
   total: number;
@@ -35,7 +37,7 @@ interface PostsTableProps {
 
 type BulkAction = "publish" | "unpublish" | "trash" | "restore" | "purge";
 
-export function PostsTable({ posts, query, isTrash, total, matching }: PostsTableProps) {
+export function PostsTable({ posts, views, query, isTrash, total, matching }: PostsTableProps) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Phones start with no checkbox column at all: every row carrying one costs
@@ -115,10 +117,11 @@ export function PostsTable({ posts, query, isTrash, total, matching }: PostsTabl
   }
 
   const busy = pending !== null;
-  // Both are literal strings so Tailwind still sees the column templates.
+  // Both are literal strings so Tailwind still sees the column templates. The
+  // views come in at lg: at md they would leave the title about 90px.
   const gridCols = selecting
-    ? "grid-cols-[22px_minmax(0,1fr)_36px] sm:grid-cols-[28px_minmax(0,1fr)_64px_84px_110px_96px]"
-    : "grid-cols-[minmax(0,1fr)_36px] sm:grid-cols-[28px_minmax(0,1fr)_64px_84px_110px_96px]";
+    ? "grid-cols-[22px_minmax(0,1fr)_36px] sm:grid-cols-[28px_minmax(0,1fr)_64px_84px_110px_96px] lg:grid-cols-[28px_minmax(0,1fr)_64px_84px_56px_110px_96px]"
+    : "grid-cols-[minmax(0,1fr)_36px] sm:grid-cols-[28px_minmax(0,1fr)_64px_84px_110px_96px] lg:grid-cols-[28px_minmax(0,1fr)_64px_84px_56px_110px_96px]";
   const checkboxCell = selecting ? "" : "hidden sm:block";
   // Selection mode opens the bar before anything is ticked, so every bulk
   // action has to sit out until it has targets. Without this they run against
@@ -169,10 +172,16 @@ export function PostsTable({ posts, query, isTrash, total, matching }: PostsTabl
             <span className="hidden sm:block">type</span>
             <span className="hidden sm:block">source</span>
             <SortHeader
+              label="views"
+              sort="views"
+              query={query}
+              className="hidden lg:inline-flex justify-end"
+            />
+            <SortHeader
               label={query.sort === "created" ? "created" : "edited"}
               sort={query.sort === "created" ? "created" : "edited"}
               query={query}
-              className="hidden sm:block text-right"
+              className="hidden sm:inline-flex justify-end"
             />
             <span className="text-right">actions</span>
           </div>
@@ -181,6 +190,7 @@ export function PostsTable({ posts, query, isTrash, total, matching }: PostsTabl
             <Row
               key={post.id}
               post={post}
+              views={views && (views[post.slug] ?? 0)}
               isTrash={isTrash}
               checked={selected.has(post.id)}
               disabled={busy}
@@ -401,6 +411,7 @@ function SortHeader({
 
 function Row({
   post,
+  views,
   isTrash,
   checked,
   disabled,
@@ -411,6 +422,7 @@ function Row({
   onStartSelect,
 }: {
   post: UnifiedPost;
+  views: number | null;
   isTrash: boolean;
   checked: boolean;
   disabled: boolean;
@@ -512,6 +524,12 @@ function Row({
         }`}
       >
         {post.source}
+      </span>
+      <span
+        data-testid="post-views"
+        className="hidden lg:block tabular-nums text-xs text-muted-foreground text-right"
+      >
+        {views === null ? "–" : views.toLocaleString("en-US")}
       </span>
       <span className="hidden sm:block tabular-nums text-xs text-muted-foreground text-right">
         {dateLabel}

@@ -48,6 +48,10 @@ describe("parseQuery", () => {
     });
   });
 
+  it("keeps a sort by views, so a reload does not lose it", () => {
+    expect(parseQuery({ sort: "views" }).sort).toBe("views");
+  });
+
   it("reads the page number, falling back to 1 for anything invalid", () => {
     expect(parseQuery({}).page).toBe(1);
     expect(parseQuery({ page: "3" }).page).toBe(3);
@@ -242,6 +246,16 @@ describe("filterAndSortPosts", () => {
     const original = [...posts];
     filterAndSortPosts(posts, query({ sort: "title" }));
     expect(posts).toEqual(original);
+  });
+
+  it("sorts by views, with a post that has none counted as 0", () => {
+    const views = { "slug-a": 12, "slug-c": 3 };
+    expect(ids(filterAndSortPosts(posts, query({ sort: "views" }), views))).toEqual(["a", "c", "b"]);
+    expect(ids(filterAndSortPosts(posts, query({ sort: "views", dir: "asc" }), views))).toEqual(["b", "c", "a"]);
+  });
+
+  it("puts the last edited first among posts with the same views", () => {
+    expect(ids(filterAndSortPosts(posts, query({ sort: "views" }), { "slug-a": 1 }))).toEqual(["a", "b", "c"]);
   });
 });
 

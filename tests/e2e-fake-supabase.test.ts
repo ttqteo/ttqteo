@@ -120,6 +120,21 @@ describe("the views of the posts", () => {
     expect((await rpc("post_view_report", fake.anonKey)).status).toBe(401);
   });
 
+  it("have one lifetime total per post, whatever the hour and the source", async () => {
+    fake.seedViews([
+      { slug: "tests/a", hour: "2026-12-28T01:00:00.000Z", source: "direct", views: 1200 },
+      { slug: "tests/a", hour: "2026-12-29T01:00:00.000Z", source: "search", views: 34 },
+      { slug: "tests/b", hour: "2026-12-29T01:00:00.000Z", source: "search", views: 5 },
+    ]);
+    const { totals } = await (await rpc("post_view_report", tokenOf("admin"))).json();
+    // The views of the tests before this one are still there.
+    const mine = (row: { slug: string }) => ["tests/a", "tests/b"].includes(row.slug);
+    expect(totals.filter(mine)).toEqual([
+      { slug: "tests/a", views: 1234 },
+      { slug: "tests/b", views: 5 },
+    ]);
+  });
+
   it("and their likes are kept by id, so one can be taken back and not sent twice", async () => {
     fake.seedBlog({ slug: "tests/liked", title: "Liked", is_published: true });
     const [mine, other] = [crypto.randomUUID(), crypto.randomUUID()];

@@ -103,6 +103,42 @@ export const steps = [
   },
 
   {
+    name: "views-in-the-post-list",
+    async run(ctx) {
+      const { page, baseUrl, fake, login } = ctx;
+      const hour = new Date().toISOString();
+      fake.seedViews([
+        { slug: BASELINE, hour, source: "direct", views: 1200 },
+        { slug: BASELINE, hour, source: "search", views: 34 },
+        { slug: CHAPTER, hour, source: "direct", views: 5 },
+      ]);
+      await login.asAdmin();
+      const cells = page.getByTestId("post-views");
+      for (const width of [1280, 1024]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(`${baseUrl}/admin`);
+        const header = page.getByRole("link", { name: "views", exact: true });
+        await hydrated(header);
+        await header.click();
+        await page.waitForURL(/sort=views/);
+        assert.deepEqual((await cells.allTextContents()).slice(0, 3), ["1,234", "5", "0"]);
+        // The arrow sits beside the label, not on a line under it.
+        const { height } = await header.boundingBox();
+        assert.ok(height < 20, `the header is ${height} px high at ${width} px`);
+        await ctx.shot(`post list by views ${width}`);
+      }
+      // Below that the title needs the width.
+      for (const width of [768, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(`${baseUrl}/admin`);
+        await page.getByRole("link", { name: "E2E baseline post" }).waitFor();
+        assert.equal(await cells.first().isVisible(), false);
+        await ctx.shot(`post list ${width}`);
+      }
+    },
+  },
+
+  {
     name: "stats-page-is-private",
     async run(ctx) {
       const { page, baseUrl, fake, login } = ctx;

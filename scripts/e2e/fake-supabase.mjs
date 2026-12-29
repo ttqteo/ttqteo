@@ -701,7 +701,9 @@ export async function startFakeSupabase(options = {}) {
         return sendPgError(res, new PgError(401, "42501", `permission denied for function ${name}`));
       }
       const rows = principal.admin ? state.postViews : [];
-      // Not added up: the page adds rows of one day, hour or post itself.
+      const totals = new Map();
+      for (const v of rows) totals.set(v.slug, (totals.get(v.slug) ?? 0) + v.views);
+      // The days and hours are not added up: the page does that itself.
       return send(res, 200, {
         days: rows
           .filter((v) => Date.parse(v.hour) > 0)
@@ -709,7 +711,8 @@ export async function startFakeSupabase(options = {}) {
         hours: rows
           .filter((v) => Date.parse(v.hour) > Date.now() - 48 * 3_600_000)
           .map((v) => ({ hour: v.hour, slug: v.slug, views: v.views })),
-        totals: rows.map((v) => ({ slug: v.slug, views: v.views })),
+        // One row per post, as in the SQL: the post list takes them as they are.
+        totals: [...totals].map(([slug, views]) => ({ slug, views })),
       });
     }
     return sendPgError(

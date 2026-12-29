@@ -1,6 +1,8 @@
 import { getAllPosts, getSupabasePosts, type UnifiedPost } from "@/lib/posts";
 import { getUser } from "@/lib/supabase-server";
+import type { ViewReport } from "@/lib/view-stats";
 import { cache } from "react";
+import { loadReport } from "./stats/load-report";
 
 /**
  * The sidebar and the table each await this independently so they can stream as
@@ -28,3 +30,18 @@ export const loadAdminPosts = cache(
     return { active, trash };
   },
 );
+
+/**
+ * The lifetime views of each post, by slug: the same numbers as /admin/stats.
+ * null when there are none to show. An error ends here, because the list of
+ * posts has to open without them.
+ */
+export async function loadPostViews(): Promise<Record<string, number> | null> {
+  try {
+    const report = await loadReport<ViewReport>("post_view_report");
+    return report && Object.fromEntries(report.totals.map((row) => [row.slug, row.views]));
+  } catch (error) {
+    console.error("[admin] the post list has no views:", error instanceof Error ? error.message : String(error));
+    return null;
+  }
+}

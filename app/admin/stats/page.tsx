@@ -1,20 +1,11 @@
 import { getAllPosts } from "@/lib/posts";
-import { createSupabaseServerClient, getUser, isAdmin } from "@/lib/supabase-server";
+import { getUser, isAdmin } from "@/lib/supabase-server";
 import type { LikeReport, ViewReport } from "@/lib/view-stats";
 import { redirect } from "next/navigation";
+import { loadReport } from "./load-report";
 import { StatsPage } from "./stats-page";
 
 export const dynamic = "force-dynamic";
-
-/** null when the SQL file that makes the function was never run (the API does not know it). */
-async function loadReport<T>(name: string): Promise<T | null> {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc(name);
-  if (error?.code === "PGRST202") return null;
-  // Not an empty page: that would read as "nobody came".
-  if (error) throw new Error(`[stats] supabase error: ${error.message}`);
-  return data as T;
-}
 
 /** The views and likes of the posts, from <ViewTracker> and <LikeButton>. For the admin only. */
 export default async function AdminStatsPage() {
