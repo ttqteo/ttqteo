@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -9,6 +10,10 @@ import { ResearchScene } from "@/components/portfolio/scenes/ResearchScene";
 import { getPaperDetail, paperSlugs } from "@/data/papers";
 import type { Text } from "@/data/papers/types";
 import { publications } from "@/data/research";
+
+vi.mock("@/components/view-tracker", () => ({
+  ViewTracker: ({ slug }: { slug: string }) => <i data-view-of={slug} />,
+}));
 
 const ID = "aamas2027-findings";
 const publication = publications.find((p) => p.id === ID)!;
@@ -62,6 +67,16 @@ describe("/research/[slug]", () => {
     const metadata = await generateMetadata(params(ID));
     expect(metadata.title).toBe(publication.title);
     expect(metadata.description).toBeTruthy();
+  });
+
+  it("counts its views under its own address, apart from the posts", async () => {
+    const { container } = render(await ResearchPaperPage(params(ID)));
+    expect(container.querySelector("[data-view-of]")).toHaveAttribute("data-view-of", `research/${ID}`);
+  });
+
+  it("has a line for every paper in the SQL file, or the database refuses its views", () => {
+    const sql = readFileSync("supabase/add_post_views.sql", "utf8");
+    for (const slug of paperSlugs) expect(sql).toContain(`('research/${slug}', 'epoch', 'other', 0)`);
   });
 
   it("answers an unknown slug with not found", async () => {

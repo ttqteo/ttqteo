@@ -101,7 +101,7 @@ export function StatsPage({
           ))}
         </select>
         {slug !== null && (
-          <Link href={`/blog/${slug}`} target="_blank" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          <Link href={slug.startsWith("research/") ? `/${slug}` : `/blog/${slug}`} target="_blank" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Open the post
           </Link>
         )}

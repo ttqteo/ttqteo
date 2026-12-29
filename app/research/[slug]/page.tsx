@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PaperPage } from "@/components/paper/paper-page";
-import { getPaperDetail, paperSlugs } from "@/data/papers";
+import { ViewTracker } from "@/components/view-tracker";
+import { getPaperDetail, paperSlugs, paperViewSlug } from "@/data/papers";
 import { publications } from "@/data/research";
 import { shareOpenGraph } from "@/lib/share-metadata";
 
@@ -30,5 +31,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function ResearchPaperPage({ params }: PageProps) {
-  return <PaperPage {...await loadPaper(params)} />;
+  const paper = await loadPaper(params);
+  return (
+    <>
+      <PaperPage {...paper} />
+      <ViewTracker slug={paperViewSlug(paper.publication.id)} />
+    </>
+  );
 }

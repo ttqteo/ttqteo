@@ -5,6 +5,7 @@ import { hydrated, shootLooks } from "../looks.mjs";
 
 const BASELINE = "2026/12/01/e2e-baseline-post";
 const CHAPTER = "e2e-chapter-caching";
+const PAPER = "research/aamas2027-findings";
 const HOUR_MS = 3_600_000;
 
 const counted = (page) =>
@@ -54,6 +55,34 @@ export const steps = [
       await page.goto(`${baseUrl}/blog/${BASELINE}`);
       assert.equal((await answer).status(), 204);
       assert.equal(fake.postViews().length, 2, "the admin's own visit is not counted");
+    },
+  },
+
+  {
+    name: "paper-views-are-counted",
+    async run(ctx) {
+      const { page, baseUrl, fake, login } = ctx;
+      // The line of add_post_views.sql that lets the database take a paper's views.
+      fake.seedViews([{ slug: PAPER, hour: "1970-01-01T00:00:00.000Z", source: "other", views: 0 }]);
+      const answer = counted(page);
+      await page.goto(`${baseUrl}/${PAPER}`);
+      assert.equal((await answer).status(), 204);
+      assert.deepEqual(
+        fake.postViews().map((v) => [v.slug, v.source, v.views]),
+        [
+          [PAPER, "other", 0],
+          [PAPER, "direct", 1],
+        ],
+      );
+
+      await login.asAdmin();
+      await page.goto(`${baseUrl}/admin/stats`);
+      const row = page.getByRole("region", { name: "Top posts" }).getByRole("button", { name: /^Measuring What/ });
+      await hydrated(row);
+      await row.click();
+      const link = page.getByRole("link", { name: "Open the post" });
+      assert.equal(await link.getAttribute("href"), `/${PAPER}`);
+      await ctx.shot("the paper in the stats");
     },
   },
 

@@ -54,6 +54,11 @@ insert into public.post_views (slug, hour, source, views)
 values ('2025_05_31', 'epoch', 'other', 0), ('ttqteo', 'epoch', 'other', 0)
 on conflict do nothing;
 
+-- The papers with a page of their own (data/papers/index.ts), for the same reason.
+insert into public.post_views (slug, hour, source, views)
+values ('research/aamas2027-findings', 'epoch', 'other', 0)
+on conflict do nothing;
+
 -- Adds one view to this hour. Returns false for a slug that is no published post.
 -- The anon key is public, so anybody can call this. The checks on the slug and
 -- the source keep such a call from filling the table with rows of its own.

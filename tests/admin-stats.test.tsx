@@ -93,6 +93,26 @@ describe("/admin/stats", () => {
     expect(text("Where readers came from")).toEqual(["Search engines8", "Direct or unknown4"]);
   });
 
+  it("names a paper by its title and links to its page, not to /blog", async () => {
+    const paper = { slug: "research/aamas2027-findings", views: 9 };
+    answers.post_view_report = {
+      data: { ...report, days: [{ day: "2026-12-29", source: "direct", ...paper }], totals: [paper] },
+      error: null,
+    };
+    render(await AdminStatsPage());
+    fireEvent.click(region("Top posts").getByRole("button", { name: /^Measuring What the LLM Adds/ }));
+    expect(screen.getByRole("link", { name: "Open the post" })).toHaveAttribute(
+      "href",
+      "/research/aamas2027-findings",
+    );
+  });
+
+  it("links a post to /blog", async () => {
+    render(await AdminStatsPage());
+    fireEvent.click(region("Top posts").getByRole("button", { name: /Java OOP/ }));
+    expect(screen.getByRole("link", { name: "Open the post" })).toHaveAttribute("href", "/blog/java-oop");
+  });
+
   it("changes every number with the range", async () => {
     render(await AdminStatsPage());
     fireEvent.click(screen.getByRole("button", { name: "90 days" }));

@@ -1,3 +1,5 @@
+import { paperViewSlug } from "@/data/papers";
+import { publications } from "@/data/research";
 import { getAllPosts } from "@/lib/posts";
 import { getUser, isAdmin } from "@/lib/supabase-server";
 import type { LikeReport, ViewReport } from "@/lib/view-stats";
@@ -7,7 +9,7 @@ import { StatsPage } from "./stats-page";
 
 export const dynamic = "force-dynamic";
 
-/** The views and likes of the posts, from <ViewTracker> and <LikeButton>. For the admin only. */
+/** The views and likes of the posts, and the views of the papers, from <ViewTracker> and <LikeButton>. For the admin only. */
 export default async function AdminStatsPage() {
   // /admin already renders the sign-in and unauthorized screens.
   if (!(await getUser()) || !(await isAdmin())) redirect("/admin");
@@ -34,7 +36,10 @@ export default async function AdminStatsPage() {
     <StatsPage
       report={report}
       likes={likes}
-      titles={Object.fromEntries(posts.map((post) => [post.slug, post.title]))}
+      titles={Object.fromEntries([
+        ...posts.map((post) => [post.slug, post.title]),
+        ...publications.map((paper) => [paperViewSlug(paper.id), paper.title]),
+      ])}
       now={new Date().toISOString()}
     />
   );
